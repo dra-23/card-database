@@ -2,7 +2,7 @@ import { db, doc, setDoc, addDoc, collection, deleteField, storage, ref, uploadB
 import { auth } from '../firebase.js'
 import * as state from '../state.js'
 import { isOwned, getCleanImg, syncChoice, slabFields } from '../utils.js'
-import { closeAllForms } from '../gestures.js'
+import { openSheet, closeAllForms } from '../gestures.js'
 import { cardsight } from '../cardsight.js'
 
 const _SPORT_KW = [
@@ -380,11 +380,7 @@ export function openCardForm(cardId = null, formCtx = null, prefill = null) {
 
   _setPhotoStatus(prefill?.cardsightId ? 'matched' : 'idle')
 
-  const sheet = document.getElementById('cardFormSheet')
-  sheet.classList.add('open')
-  const scrim = document.getElementById('globalScrim')
-  scrim.style.zIndex = '1150'
-  scrim.style.display = 'block'
+  openSheet('cardFormSheet')
 }
 
 // ── Save card ──────────────────────────────────────────────────────────────

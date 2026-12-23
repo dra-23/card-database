@@ -69,7 +69,7 @@ function buildGradedRow(c) {
   const gradeLabel  = `${co} ${gr}`.trim()
   const imgSrc      = getCleanImg(c.PSAImage || c['App Image'])
 
-  return `<div class="graded-tile ${!owned ? 'not-owned' : ''} ${isSold(c) ? 'is-sold' : ''}" data-card-id="${escapeAttr(c.id)}" data-co="${co}">
+  return `<div class="graded-tile ${!owned ? 'not-owned' : ''} ${isSold(c) ? 'is-sold' : ''} ${c.id === state.currentCardId ? 'tp-selected' : ''}" data-card-id="${escapeAttr(c.id)}" data-co="${co}">
     <img class="graded-tile-img" src="${imgSrc}" alt="" ${imgPh(c)}>
     ${isSold(c) ? '<span class="badge-sold graded-tile-sold">SOLD</span>' : ''}
     <div class="graded-tile-bar">

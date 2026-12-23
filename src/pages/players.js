@@ -1,6 +1,6 @@
 import * as state from '../state.js'
 import { getCleanImg, isOwned, isWanted, isSold, soldBadgeHTML, matchesSearch, escapeAttr, imgPh, emptyStateHTML, clearLabel } from '../utils.js'
-import { isWideLayout, isFoldLayout, isThreePaneLayout, _applyWideLayout, _updateFloatingFab } from '../layout.js'
+import { go } from '../router.js'
 import { handleCardTap } from '../components/card-detail.js'
 
 export function renderGallery() {
@@ -16,7 +16,7 @@ export function renderGallery() {
   grid.innerHTML = sorted.map(p => {
     const pC = state.ALL_CARDS.filter(c => c.Player === p.id)
     return `
-      <div class="player-tile" data-player-id="${escapeAttr(p.id)}">
+      <div class="player-tile ${p.id === state.selectedPlayer?.id ? 'tile-selected' : ''}" data-player-id="${escapeAttr(p.id)}">
         <img class="tile-img" src="${getCleanImg(p['Main Image'])}" alt="${escapeAttr(p.Player || p.id)}">
         <button class="tile-edit-btn" data-edit-player="${escapeAttr(p.id)}" aria-label="Edit player">
           <span class="material-symbols-outlined">edit</span>
@@ -43,81 +43,43 @@ export function renderGallery() {
 }
 
 // ── Player detail ───────────────────────────────────────────────────────────
-export function openDetail(id) {
-  const player = state.ALL_PLAYERS.find(p => p.id === id)
-  if (!player) return
+export function openDetail(id) { go({ tab: 'players', player: id }) }
+
+let _shownId = null
+
+/** Called by main.js whenever the route's player changes (null = closed).
+ *  `fresh`: opened just now, rather than returned to with Back */
+export function showPlayer(player, { fresh = true } = {}) {
   state.setSelectedPlayer(player)
+  document.querySelectorAll('.player-tile').forEach(t => t.classList.toggle('tile-selected', t.dataset.playerId === player?.id))
+  document.getElementById('playerGrid')?.classList.toggle('has-selection', !!player)
+  if (!player) return
 
-  document.getElementById('playerName').innerText    = player.Player || player.id
-  document.getElementById('playerBanner').src        = getCleanImg(player['Banner_Image'])
-  document.getElementById('playerThumb').src         = getCleanImg(player['Main Image'])
-  document.getElementById('cardSearchInput').placeholder = `Search ${player.Player || player.id} Cards...`
-
-  // Populate top-bar stats
-  const allPlayerCards = state.ALL_CARDS.filter(c => c.Player === player.id)
-  const heroSleevd    = allPlayerCards.filter(c => isOwned(c)).length
-  const heroUnsleevd  = allPlayerCards.filter(isWanted).length
-  const heroGraded    = allPlayerCards.filter(c => c['Grading Company'] && c['Grading Company'] !== 'Raw').length
-
-  // Wire edit buttons (mobile banner + fold-layout top bar). Assigned, not
-  // added — a fresh listener per player would stack up and open the edit
-  // sheet once for every player viewed this session.
-  const _onEdit = () => window._openPlayerEditMenu?.(player.id)
-  const bannerEdit = document.getElementById('editPlayerBtn')
-  const topBarEdit = document.getElementById('detailEditBtn')
-  if (bannerEdit) bannerEdit.onclick = _onEdit
-  if (topBarEdit) topBarEdit.onclick = _onEdit
-  // Wide-layout search row: show this player's stat pill (beside the search,
-  // which already names the player via its placeholder), hide the total count
-  const topBarStats = document.getElementById('topBarStats')
-  const totalPill   = document.getElementById('totalOwnedCounterGlobal')
-  if (topBarStats) {
-    document.getElementById('topBarSleevd').textContent  = heroSleevd
-    document.getElementById('topBarUnsleevd').textContent = heroUnsleevd
-    document.getElementById('topBarGraded').textContent  = heroGraded
-    topBarStats.style.display = 'flex'
+  paintPlayerHeader(player)
+  if (fresh || _shownId !== player.id) {
+    state.setCardSearchQuery('')
+    document.getElementById('cardSearchInput').value = ''
+    document.getElementById('cardSearchClear')?.classList.remove('visible')
+    const body = document.getElementById('detailScrollBody')
+    body.scrollTop = 0
+    body.classList.remove('bar-hidden')
   }
-  if (totalPill) totalPill.style.display = 'none'
-  state.setCardSearchQuery('')
-  document.getElementById('cardSearchInput').value   = ''
-  // Always start a freshly opened player's card list at the top — otherwise
-  // the hero/compact-bar scroll listeners below fire against whatever
-  // scrollTop was left over from a previous player and can hide either one
-  // immediately.
-  const detailScrollBody = document.getElementById('detailScrollBody')
-  if (detailScrollBody) { detailScrollBody.scrollTop = 0; detailScrollBody.classList.remove('bar-hidden') }
-  const heroDecorative = document.getElementById('detailHeroDecorative')
-  if (heroDecorative) { heroDecorative.style.transition = 'none'; heroDecorative.style.transform = 'translateY(0)' }
-
-  if (isWideLayout()) {
-    state.setCurrentCardId(null)
-    document.getElementById('twoPane-panel').style.display = 'none'
-    document.getElementById('twoPane-panel').innerHTML = ''
-    document.querySelectorAll('.card-item.tp-selected').forEach(el => el.classList.remove('tp-selected'))
-    _applyWideLayout()
-    // Fold layout hides gallery — push state so back gesture returns to gallery
-    if (isFoldLayout() && !isThreePaneLayout()) history.pushState({ v: 'detail', p: id }, '')
-  }
-
-  // Highlight selected player tile, dim others
-  const grid = document.getElementById('playerGrid')
-  document.querySelectorAll('.player-tile').forEach(t => t.classList.remove('tile-selected'))
-  document.querySelector(`.player-tile[data-player-id="${CSS.escape(player.id)}"]`)?.classList.add('tile-selected')
-  if (grid) grid.classList.add('has-selection')
-
+  _shownId = player.id
   renderDetail(player)
-  window._afterPlayerDetail?.()
+  // The gallery narrows into a sidebar on the widest screens, so the selected
+  // tile can land offscreen; bring it back into view
+  requestAnimationFrame(_revealSelectedTile)
+}
 
-  // The gallery narrows into a sidebar once a player opens, so its tiles
-  // reflow and the selected one can land offscreen — bring it back into view
-  if (isWideLayout()) requestAnimationFrame(() => _revealSelectedTile())
-
-  if (!isWideLayout()) {
-    const dv = document.getElementById('detail-view')
-    dv.style.display = 'flex'; dv.style.flexDirection = 'column'
-    _updateFloatingFab('players')
-    history.pushState({ v: 'detail', p: id }, '')
-  }
+export function paintPlayerHeader(player) {
+  const name = player.Player || player.id
+  document.getElementById('playerName').innerText = name
+  document.getElementById('cardSearchInput').placeholder = `Search ${name} Cards...`
+  const banner = getCleanImg(player['Banner_Image']), thumb = getCleanImg(player['Main Image'])
+  const set = (id, src) => { const el = document.getElementById(id); if (el.getAttribute('src') !== src) el.src = src }
+  set('playerBanner', banner)
+  set('playerThumb', thumb)
+  document.getElementById('editPlayerBtn').onclick = () => window._openPlayerEditMenu?.(player.id)
 }
 
 // Scrolls only the gallery's own list (scrollIntoView could also nudge the
@@ -135,104 +97,11 @@ function _revealSelectedTile() {
   body.scrollTop = Math.max(0, target)
 }
 
-export function closeDetail() {
-  const dv   = document.getElementById('detail-view')
-  const gv   = document.getElementById('gallery-view')
-  const slot = document.getElementById('slot-players')
-  dv.style.display = 'none'; dv.style.flex = ''; dv.style.minWidth = ''
-  dv.style.position = 'absolute'; dv.style.inset = '0'
-  dv.style.transform = ''; dv.style.transition = ''
-  dv.classList.add('tp-no-player')
-  const heroDecorative = document.getElementById('detailHeroDecorative')
-  if (heroDecorative) { heroDecorative.style.transition = 'none'; heroDecorative.style.transform = 'translateY(0)' }
-  document.getElementById('detailScrollBody')?.classList.remove('bar-hidden')
-  state.setSelectedPlayer(null)
-  // Restore top bar to total count
-  const topBarStats = document.getElementById('topBarStats')
-  const totalPill   = document.getElementById('totalOwnedCounterGlobal')
-  if (topBarStats) topBarStats.style.display = 'none'
-  if (totalPill) totalPill.style.display = ''
-  document.querySelectorAll('.player-tile').forEach(t => t.classList.remove('tile-selected'))
-  document.getElementById('playerGrid')?.classList.remove('has-selection')
-  window._afterPlayerDetail?.()
-  if (!isWideLayout()) {
-    _updateFloatingFab('players')
-    if (history.state?.v === 'detail') history.back()
-  } else {
-    gv.style.display = ''
-    gv.style.width = ''; gv.style.minWidth = ''; gv.style.maxWidth = ''
-    gv.style.flexShrink = ''; gv.style.borderRight = ''
-    slot.style.display = ''; slot.style.flexDirection = ''
-  }
-}
-
-// ── Swipe-right-to-go-back gesture on mobile detail view ──────────────────
-export function initDetailSwipeBack() {
-  const dv = document.getElementById('detail-view')
-  if (!dv) return
-
-  let sx = 0, sy = 0, lx = 0, active = false, locked = null
-
-  dv.addEventListener('touchstart', e => {
-    if (isWideLayout() || !state.selectedPlayer) return
-    // Swiping the filter chip row scrolls it rather than closing the player
-    if (e.target.closest?.('.filter-chips')) return
-    const t = e.touches[0]
-    sx = t.clientX; sy = t.clientY; lx = sx
-    active = true; locked = null
-  }, { passive: true })
-
-  dv.addEventListener('touchmove', e => {
-    if (!active || isWideLayout()) return
-    const t = e.touches[0]
-    lx = t.clientX
-    const dx = t.clientX - sx, dy = t.clientY - sy
-    if (!locked) {
-      if (Math.abs(dx) > 8 && Math.abs(dx) > Math.abs(dy) * 1.5) locked = 'h'
-      else if (Math.abs(dy) > 8) { locked = 'v'; active = false; return }
-      else return
-    }
-    if (locked === 'h' && dx > 0) {
-      if (e.cancelable) e.preventDefault()
-      dv.style.transform = `translateX(${dx}px)`
-    }
-  }, { passive: false })
-
-  function onEnd() {
-    if (!active) return
-    active = false
-    const dx = lx - sx
-    if (locked === 'h' && dx > window.innerWidth * 0.3) {
-      dv.style.transition = 'transform 0.25s ease'
-      dv.style.transform  = `translateX(${window.innerWidth}px)`
-      setTimeout(() => closeDetail(), 230)
-    } else {
-      dv.style.transition = 'transform 0.25s ease'
-      dv.style.transform  = 'translateX(0)'
-      setTimeout(() => { dv.style.transition = ''; dv.style.transform = '' }, 250)
-    }
-    locked = null
-  }
-
-  dv.addEventListener('touchend',    onEnd, { passive: true })
-  dv.addEventListener('touchcancel', onEnd, { passive: true })
-}
-
 export function renderDetail(player) {
   if (!player) return
-  // Refresh top bar stats whenever detail re-renders
   const allPlayerCards = state.ALL_CARDS.filter(c => c.Player === player.id)
   const ownedCards   = allPlayerCards.filter(c => isOwned(c))
   const gradedCards  = allPlayerCards.filter(c => c['Grading Company'] && c['Grading Company'] !== 'Raw')
-  const totalValue   = ownedCards.reduce((sum, c) => sum + (parseFloat(c.Price) || 0), 0)
-  const tbS = document.getElementById('topBarSleevd')
-  const tbU = document.getElementById('topBarUnsleevd')
-  const tbG = document.getElementById('topBarGraded')
-  if (tbS) tbS.textContent = ownedCards.length
-  if (tbU) tbU.textContent = allPlayerCards.filter(isWanted).length
-  if (tbG) tbG.textContent = gradedCards.length
-  const tbT = document.getElementById('topBarTotal')
-  if (tbT) tbT.textContent = state.ALL_CARDS.filter(c => isOwned(c)).length
 
   let cards = state.ALL_CARDS.filter(c => c.Player === player.id)
     .sort((a, b) => {
@@ -264,7 +133,7 @@ export function renderDetail(player) {
     groups.get(key).push(c)
   })
 
-  // Update mobile pill
+  // Counts under the name
   const ps = document.getElementById('detailPillSleevd')
   const pu = document.getElementById('detailPillUnsleevd')
   const pg = document.getElementById('detailPillGraded')
@@ -309,7 +178,7 @@ export function buildCardRow(c, ctx) {
   const soldBadge     = soldBadgeHTML(c)
   const hasBadges     = soldBadge || gradeBadge || rcBadge || autoBadge || memBadge || numberedBadge
 
-  return `<div class="card-item ${!owned ? 'not-owned' : ''} ${isSold(c) ? 'is-sold' : ''}" data-card-id="${escapeAttr(c.id)}">
+  return `<div class="card-item ${!owned ? 'not-owned' : ''} ${isSold(c) ? 'is-sold' : ''} ${c.id === state.currentCardId ? 'tp-selected' : ''}" data-card-id="${escapeAttr(c.id)}">
     <img class="card-thumb" src="${getCleanImg(c['App Image'])}" alt="" ${imgPh(c)}>
     <div class="card-info">
       <div class="card-info-row1">${c.Year} ${c.Set || ''}</div>

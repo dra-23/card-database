@@ -17,7 +17,6 @@ export function openLightbox(srcs, startIdx = 0) {
   _idx  = startIdx
   _render()
   document.getElementById('imgLightbox').classList.add('open')
-  history.pushState({ v: 'lightbox' }, '')
 }
 
 export function closeLightbox() {
@@ -31,7 +30,7 @@ export function isLightboxOpen() {
 }
 
 export function initLightbox() {
-  document.getElementById('imgLightboxClose').addEventListener('click', () => history.back())
+  document.getElementById('imgLightboxClose').addEventListener('click', closeLightbox)
 
   document.getElementById('imgLightboxPrev').addEventListener('click', e => {
     e.stopPropagation()
@@ -44,13 +43,13 @@ export function initLightbox() {
   })
 
   document.getElementById('imgLightbox').addEventListener('click', e => {
-    if (e.target === e.currentTarget) history.back()
+    if (e.target === e.currentTarget) closeLightbox()
   })
 
   document.addEventListener('keydown', e => {
     if (!isLightboxOpen()) return
     if (e.key === 'ArrowLeft'  && _idx > 0)                { _idx--; _render() }
     if (e.key === 'ArrowRight' && _idx < _srcs.length - 1) { _idx++; _render() }
-    if (e.key === 'Escape') history.back()
+    if (e.key === 'Escape') closeLightbox()
   })
 }

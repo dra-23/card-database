@@ -2,7 +2,7 @@ import * as state from '../state.js'
 import { isOwned, isSold, isWanted, getCleanImg, escapeAttr } from '../utils.js'
 import { auth, db, doc, writeBatch } from '../firebase.js'
 import { spendableCalls, onUsageChange } from '../components/cardsight-usage.js'
-import { switchPage, isWideLayout } from '../layout.js'
+import { switchPage } from '../layout.js'
 import { openDetail } from './players.js'
 import { handleCardTap } from '../components/card-detail.js'
 import { priceCard, savedMarketValue, isBudgetError } from '../services/market-value.js'
@@ -664,27 +664,15 @@ function _wire(root) {
     if (!t || !_data) return
 
     if (t.hasAttribute('data-st-mv-refresh')) { refreshAllValues(); return }
-    // Jumps off Profile add a history entry, so Back pops onto Profile's own
-    // entry and main.js's popstate handler returns here
-    if (t.dataset.stCard) {
-      // Wide layouts show card detail inside the Collection pane; phones
-      // open it as a sheet over Profile, which pushes its own entry
-      if (isWideLayout()) { switchPage('collection'); _pushLeave('collection') }
-      handleCardTap(t.dataset.stCard, 'collection')
-      return
-    }
+    if (t.dataset.stCard) { handleCardTap(t.dataset.stCard, 'collection'); return }
 
     if (t.dataset.stNav) {
       if (t.dataset.filter) window._showCollectionFiltered?.([t.dataset.filter])
       else switchPage(t.dataset.stNav)
-      _pushLeave(t.dataset.stNav)
       return
     }
     if (t.dataset.stPlayer) {
-      switchPage('players')
       openDetail(t.dataset.stPlayer)
-      // Phone layouts push a detail entry already
-      if (history.state?.v !== 'detail') _pushLeave('players')
       return
     }
     if (t.dataset.stSport) {
@@ -708,10 +696,6 @@ function _wire(root) {
       _replaceSection('stTimeline', timelineHTML(_data))
     }
   })
-}
-
-function _pushLeave(page) {
-  history.pushState({ v: 'page', page, from: 'stats' }, '')
 }
 
 function _syncSport() {

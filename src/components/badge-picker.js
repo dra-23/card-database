@@ -2,6 +2,7 @@ import { db, doc, setDoc } from '../firebase.js'
 import * as state from '../state.js'
 import { promptPrice } from './price-prompt.js'
 import { isOwned } from '../utils.js'
+import { openSheet, closeSheet } from '../gestures.js'
 
 // Sleevd follows isOwned so a sold card reads as not sleevd
 const isOn = (card, key) => key === 'Owned' ? isOwned(card) : (card[key] === true || card[key] === 'true')
@@ -29,18 +30,12 @@ export function openBadgePicker(cardId) {
     btn.classList.toggle('badge-pick-active', on)
   })
 
-  const scrim = document.getElementById('globalScrim')
-  if (scrim) scrim.style.display = 'block'
-  document.getElementById('badgePickerSheet')?.classList.add('open')
-  history.pushState({ v: 'badge' }, '')
+  openSheet('badgePickerSheet')
 }
 
 export function closeBadgePicker() {
-  document.getElementById('badgePickerSheet')?.classList.remove('open')
-  const scrim = document.getElementById('globalScrim')
-  if (scrim) scrim.style.display = 'none'
+  closeSheet('badgePickerSheet')
   _cardId = null
-  if (history.state?.v === 'badge') history.back()
 }
 
 export function initBadgePicker() {

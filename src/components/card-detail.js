@@ -4,8 +4,7 @@ import { getCleanImg, isOwned, isSold, escapeAttr, vibrate, imgPh, registryUrl a
 import { markCardSold, unmarkCardSold } from './sold-prompt.js'
 import { promptPrice } from './price-prompt.js'
 import { promptNotes } from './notes-prompt.js'
-import { isWideLayout, isFoldLayout, isThreePaneLayout } from '../layout.js'
-import { closeCardSheets } from '../gestures.js'
+import { go } from '../router.js'
 import { openCardForm } from './card-form.js'
 import { priceCard, savedMarketValue, findCardsightMatch, needsAutoPrice, lastChecked, isBudgetError } from '../services/market-value.js'
 import { openCardsightLink } from './cardsight-link.js'
@@ -591,7 +590,7 @@ export function renderCardPanelInto(panelEl, cardId, ctx, { keepScroll = false }
 
   // Same-set card preview taps
   panelEl.querySelectorAll('[data-set-card-id]').forEach(el => {
-    el.addEventListener('click', () => handleCardTap(el.dataset.setCardId, ctx, true))
+    el.addEventListener('click', () => handleCardTap(el.dataset.setCardId, ctx))
   })
 
   // Market value: check (no CardsightId yet) / refresh (already synced)
@@ -625,127 +624,40 @@ export function renderCardPanelInto(panelEl, cardId, ctx, { keepScroll = false }
   })
 }
 
-export function refreshCurrentCardPanel(cardId) {
-  if (!cardId || cardId !== state.currentCardId) return
-  const ctx = state.activeCardContext
+const cardPanel = () => document.getElementById('card-panel')
 
-  if (ctx === 'player') {
-    const panel = isFoldLayout()
-      ? document.getElementById('twoPane-panel')
-      : document.getElementById('cardDetailPanel')
-    if (panel) renderCardPanelInto(panel, cardId, ctx, { keepScroll: true })
-  } else if (ctx === 'collection') {
-    const panel = isWideLayout()
-      ? document.getElementById('twoPane-coll-panel')
-      : document.getElementById('collectionCardPanel')
-    if (panel) renderCardPanelInto(panel, cardId, ctx, { keepScroll: true })
-  } else {
-    const panel = isWideLayout()
-      ? document.getElementById('twoPane-grad-panel')
-      : document.getElementById('gradedCardPanel')
-    if (panel) renderCardPanelInto(panel, cardId, ctx, { keepScroll: true })
-  }
+export function refreshCurrentCardPanel() {
+  if (state.currentCardId) renderCardPanelInto(cardPanel(), state.currentCardId, state.activeCardContext, { keepScroll: true })
 }
 
-// ── handleCardTap ─────────────────────────────────────────────────────────
-export function handleCardTap(cardId, ctx, replace = false) {
+/** Called by main.js whenever the route's card changes (null = closed) */
+export function showCard(cardId, ctx) {
   state.setCurrentCardId(cardId)
-  state.setActiveCardContext(ctx || 'player')
-
-  const useInlinePanel = ctx === 'player' ? isFoldLayout() : isWideLayout()
-
-  if (useInlinePanel) {
-    const panelMap = {
-      player:     ['twoPane-panel',      'twoPane-empty',      '.card-item'],
-      collection: ['twoPane-coll-panel', 'twoPane-coll-empty', '#collectionList .card-item'],
-      graded:     ['twoPane-grad-panel', 'twoPane-grad-empty', '#gradedList .graded-tile'],
-    }
-    const [panelId, emptyId, rowSel] = panelMap[ctx] || panelMap.player
-    const selectorClass = ctx === 'graded' ? '.graded-tile.tp-selected' : '.card-item.tp-selected'
-
-    document.querySelectorAll(selectorClass).forEach(el => el.classList.remove('tp-selected'))
-    const rowEl = document.querySelector(`${rowSel}[data-card-id="${cardId}"]`)
-    if (rowEl) rowEl.classList.add('tp-selected')
-
-    const emptyEl = document.getElementById(emptyId)
-    const panel   = document.getElementById(panelId)
-    if (emptyEl) emptyEl.style.display = 'none'
-    if (panel)   { panel.style.display = 'flex'; panel.classList.remove('animating'); panel.style.transform = ''; renderCardPanelInto(panel, cardId, ctx) }
-  } else {
-    const sheetIds = { player: 'cardDetailSheet', collection: 'collectionCardSheet', graded: 'gradedCardSheet' }
-    const panelIds = { player: 'cardDetailPanel', collection: 'collectionCardPanel', graded: 'gradedCardPanel' }
-    const sheetId = sheetIds[ctx] || 'cardDetailSheet'
-    const panelId = panelIds[ctx] || 'cardDetailPanel'
-
-    const panel = document.getElementById(panelId)
-    if (panel) { panel.classList.remove('animating'); panel.style.transform = ''; renderCardPanelInto(panel, cardId, ctx) }
-
-    const sheet = document.getElementById(sheetId)
-    if (sheet) { sheet.style.transition = 'transform 0.35s cubic-bezier(0.1,0.7,0.1,1)'; sheet.style.transform = ''; sheet.classList.add('open') }
-
-    const scrim  = document.getElementById('globalScrim')
-    const nb     = document.getElementById('nav-bar')
-    if (scrim) scrim.style.display = 'block'
-    if (nb)    { nb.style.transform = 'translateX(-50%) translateY(calc(100% + 32px + env(safe-area-inset-bottom)))'; nb.style.transition = 'transform 0.3s cubic-bezier(0.05,0.7,0.1,1)' }
-
-    if (replace) history.replaceState({ v: 'card', id: cardId, ctx }, '')
-    else         history.pushState({ v: 'card', id: cardId, ctx }, '')
+  if (cardId) {
+    state.setActiveCardContext(ctx)
+    renderCardPanelInto(cardPanel(), cardId, ctx)
   }
+  const pane = document.getElementById('card-pane')
+  pane.style.transition = pane.style.transform = ''
+  document.querySelectorAll('.tp-selected').forEach(el => el.classList.remove('tp-selected'))
+  if (cardId) document.querySelectorAll(`.page-slot [data-card-id="${CSS.escape(cardId)}"], #cardList [data-card-id="${CSS.escape(cardId)}"]`)
+    .forEach(el => el.classList.add('tp-selected'))
+}
+
+export function handleCardTap(cardId, ctx) {
+  go(ctx === 'player'
+    ? { tab: 'players', player: state.selectedPlayer?.id, card: cardId }
+    : { tab: ctx, card: cardId })
 }
 
 // ── Card navigation (prev/next) ────────────────────────────────────────────
-export function navigateCard(dir, ctx) {
-  const seq = ctx === 'player' ? state.cardSequence : ctx === 'collection' ? state.collCardSequence : state.gradedCardSequence
-  const idx = seq.indexOf(state.currentCardId)
-  if (idx === -1) return
-  const nextIdx = dir === 'next' ? idx + 1 : idx - 1
-  if (nextIdx < 0 || nextIdx >= seq.length) return
-
-  const nextId = seq[nextIdx]
-  state.setCurrentCardId(nextId)
-  state.setActiveCardContext(ctx)
-
-  const useInline = ctx === 'player' ? isFoldLayout() : isWideLayout()
-  if (useInline) {
-    handleCardTap(nextId, ctx)
-    return
-  }
-
-  // Animate the sheet panel
-  const panelIds = { player: 'cardDetailPanel', collection: 'collectionCardPanel', graded: 'gradedCardPanel' }
-  const panel = document.getElementById(panelIds[ctx])
-  if (!panel) return
-  const vw = window.innerWidth
-  panel.style.transition = 'none'
-  panel.style.transform = `translateX(${dir === 'next' ? -vw : vw}px)`
-  renderCardPanelInto(panel, nextId, ctx)
-
-  // Update row selection
-  const rowSel = ctx === 'graded' ? '.graded-tile' : '.card-item'
-  document.querySelectorAll(`${rowSel}.tp-selected`).forEach(el => el.classList.remove('tp-selected'))
-  const rowEl = document.querySelector(`${rowSel}[data-card-id="${nextId}"]`)
-  if (rowEl) rowEl.classList.add('tp-selected')
-
-  requestAnimationFrame(() => {
-    panel.classList.add('animating')
-    panel.style.transform = 'translateX(0)'
-    setTimeout(() => panel.classList.remove('animating'), 320)
-  })
-}
-
-// ── Close a single card sheet ──────────────────────────────────────────────
-export function closeCardSheet(ctx) {
-  const ids = { player: 'cardDetailSheet', collection: 'collectionCardSheet', graded: 'gradedCardSheet' }
-  const sheet = document.getElementById(ids[ctx])
-  if (!sheet) return
-  sheet.style.transition = 'transform 0.35s cubic-bezier(0.1,0.7,0.1,1)'
-  sheet.classList.remove('open')
-  sheet.style.transform = ''
-
-  const scrim = document.getElementById('globalScrim')
-  if (scrim) scrim.style.display = 'none'
-  const nb   = document.getElementById('nav-bar')
-  const ffab = document.getElementById('floating-fab')
-  if (nb)   { nb.style.transition = 'transform 0.35s cubic-bezier(0.05,0.7,0.1,1)'; nb.style.transform = 'translateX(-50%) translateY(0)' }
-  if (history.state?.v === 'card') history.back()
+export function navigateCard(dir) {
+  const id = state.cardNeighbours()[dir]
+  if (!id) return
+  const panel = cardPanel()
+  panel.style.transform = ''
+  handleCardTap(id, state.activeCardContext)
+  panel.animate(
+    [{ transform: `translateX(${dir === 'next' ? 100 : -100}%)` }, { transform: 'none' }],
+    { duration: 320, easing: 'cubic-bezier(0.25, 0.46, 0.45, 0.94)' })
 }

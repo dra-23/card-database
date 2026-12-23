@@ -1,7 +1,8 @@
 import { db, doc, setDoc, deleteDoc, storage, ref, uploadBytes, getDownloadURL } from '../firebase.js'
 import * as state from '../state.js'
 import { getCleanImg, isOwned, syncChoice, sportChipsHTML, confirmDialog } from '../utils.js'
-import { closeAllForms } from '../gestures.js'
+import { openSheet, closeSheet, closeAllForms } from '../gestures.js'
+import { route, go } from '../router.js'
 
 // Both player forms show a live preview of the player page header: the
 // banner with the player photo overlapping it, each tappable to change.
@@ -30,10 +31,7 @@ export function openPlayerForm() {
   const btn = document.getElementById('btnSavePlayer')
   if (btn) { btn.disabled = false; btn.textContent = 'Add player' }
 
-  document.getElementById('playerFormSheet').classList.add('open')
-  const scrim = document.getElementById('globalScrim')
-  scrim.style.display = 'block'
-  scrim.onclick = () => closeAllForms()
+  openSheet('playerFormSheet')
 }
 
 export function handlePlayerFileSelect(input, previewId, placeholderId) {
@@ -291,22 +289,12 @@ export function openPlayerEditMenu(playerId) {
   if (btn) { btn.disabled = false; btn.textContent = 'Save changes' }
   document.querySelector('#playerEditSheet .cf2-scroll').scrollTop = 0
 
-  const sheet = document.getElementById('playerEditSheet')
-  sheet.classList.add('open')
-  const scrim = document.getElementById('globalScrim')
-  scrim.style.display = 'block'
-  scrim.style.zIndex  = '1150'
-  scrim.onclick = () => closePlayerEdit()
+  openSheet('playerEditSheet')
 }
 
 export function closePlayerEdit() {
   _closePhotoMenu()
-  const sheet = document.getElementById('playerEditSheet')
-  if (sheet) sheet.classList.remove('open')
-  const scrim = document.getElementById('globalScrim')
-  scrim.style.display = 'none'
-  scrim.style.zIndex  = '900'
-  scrim.onclick = () => closeAllForms()
+  closeSheet('playerEditSheet')
 }
 
 async function savePlayerEdit() {
@@ -370,4 +358,5 @@ async function deletePlayer() {
   await deleteDoc(doc(db, 'Players', _editPlayerId))
   await Promise.all(cards.map(c => deleteDoc(doc(db, 'Cards', c.id))))
   closePlayerEdit()
+  if (route.player === _editPlayerId) go({ tab: 'players' })
 }

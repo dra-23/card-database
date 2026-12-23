@@ -4,6 +4,7 @@ import { registryUrl, slabFields, subgradesText, labelTierName, getCleanImg, pop
 import { lookupPopulation } from '../services/population.js'
 import { findCardsightMatch } from '../services/market-value.js'
 import { cardsight } from '../cardsight.js'
+import { openSheet, closeSheet } from '../gestures.js'
 
 // Registry sheet: grading company, cert number and pop report for a graded
 // card. Pop comes from Cardsight (PSA's free cert API was discontinued in
@@ -15,7 +16,6 @@ let _slab            = null        // { grade, fields } read by Scan slab label
 let _popVariant      = undefined   // version picked for the pop ('base' or parallel id)
 let _linkId          = null        // Cardsight id found by a scan or auto-match, saved with the card
 let _photos          = {}          // { front, back }: File to upload, null to remove; absent = unchanged
-let _scrimWasVisible = false
 
 const $ = id => document.getElementById(id)
 
@@ -123,25 +123,10 @@ export function openPSASheet(cardId) {
   saveBtn.textContent = 'Save to Card'
   syncRegistryLink()
 
-  const scrim = $('globalScrim')
-  _scrimWasVisible = !!(scrim && scrim.style.display === 'block')
-  if (scrim) { scrim.style.zIndex = '1150'; scrim.style.display = 'block' }
-  $('psaSheet').classList.add('open')
+  openSheet('psaSheet')
 }
 
-export function closePSASheet() {
-  const sheet = $('psaSheet')
-  if (!sheet) return
-  sheet.style.transition = 'transform 0.35s cubic-bezier(0.1,0.7,0.1,1)'
-  sheet.classList.remove('open')
-  sheet.style.transform = ''
-
-  const scrim = $('globalScrim')
-  if (scrim) {
-    scrim.style.zIndex = '900'
-    if (!_scrimWasVisible) scrim.style.display = 'none'
-  }
-}
+export function closePSASheet() { closeSheet('psaSheet') }
 
 function _pendingCard(card) {
   return {

@@ -74,27 +74,14 @@ function appShellHTML() {
   return `
 <div id="status-bar-fill" style="position:fixed;top:0;left:0;right:0;height:env(safe-area-inset-top);background:var(--md-surface-1);z-index:9999;pointer-events:none;"></div>
 
-<div id="app-shell" style="display:none;">
-
-  <!-- GLOBAL TOP BAR (spans full width on desktop) -->
-  <div id="top-bar-global">
-    <div id="topBarLogoWrap">
-      <img src="/logo.png" style="width:40px; height:40px; border-radius:12px;" onerror="this.style.display='none'">
-    </div>
-    <!-- Pure layout spacer, never given text: fills the row when
-         #topBarSearchSlot is hidden so the stats pill / count pill stay
-         pinned to the right edge; collapses to 0 width via .search-active
-         once the search box takes over that job. -->
-    <div id="topBarSpacer"></div>
-    <div id="topBarSearchSlot"></div>
-    <div class="total-count-pill" id="totalOwnedCounterGlobal">–</div>
-  </div>
+<div id="app-shell">
 
   <!-- CONTENT ROW: nav rail + page area -->
   <div id="content-row">
 
-  <!-- NAVIGATION RAIL (tablet/desktop ≥768px) -->
-  <nav id="nav-rail">
+  <!-- NAVIGATION RAIL (≥840px; the pill at the bottom below that) -->
+  <nav id="nav-rail" aria-label="Main">
+    <img id="railLogo" src="/logo.png" alt="" onerror="this.style.display='none'">
     <button class="rail-item active" id="rail-players"    data-page="players">
       <span class="material-symbols-outlined">cards_stack</span>
       <span class="rail-label">Players</span>
@@ -122,16 +109,13 @@ function appShellHTML() {
   </nav>
 
     <div id="page-container">
-      <!-- Wide layout: the current page's filter chips move here (see
-           _syncTopBarSearch) so they span every pane below the top bar -->
-      <div id="topChipsSlot"></div>
       <div id="page-track">
 
         <!-- SLOT 0: Players -->
         <div class="page-slot" id="slot-players">
           <div class="view" id="gallery-view">
-            <div class="collapsible-header-wrap" id="galleryHeaderWrap">
-              <div class="collapsible-header">
+            <div class="scroll-body" id="galleryScrollBody">
+              <div class="page-head">
                 <div class="top-bar">
                   <span class="brand">Players</span>
                   <div class="total-count-pill" id="totalOwnedCounter">–</div>
@@ -140,8 +124,6 @@ function appShellHTML() {
                   </button>
                 </div>
               </div>
-            </div>
-            <div class="scroll-body" id="galleryScrollBody">
               <div class="player-grid" id="playerGrid">${SKEL_PLAYERS}</div>
             </div>
             <button class="wide-fab" id="addPlayerFab" title="Add player">
@@ -155,12 +137,9 @@ function appShellHTML() {
           <div class="view" id="collection-view">
             <div class="master-col" style="height:100%;">
               <div class="scroll-body" id="collectionScrollBody">
-                <!-- Header lives in normal flow as the first child of the
-                     scroll list — native position:sticky for correct
-                     positioning, plus a JS-driven transform layered on top
-                     for toolbar-style auto-hide (same technique as the
-                     player detail compact bar / floating nav toolbar). -->
-                <div id="collectionHeaderWrap">
+                <!-- .page-head sticks to the top of its own list on every
+                     screen size; phones slide it away while scrolling down -->
+                <div class="page-head">
                   <div class="top-bar">
                     <span class="brand">Collection</span>
                     <div class="total-count-pill" id="collectionOwnedCounter">0</div>
@@ -185,13 +164,6 @@ function appShellHTML() {
                 <span class="material-symbols-outlined" style="font-size:26px;">add</span>
               </button>
             </div>
-            <div id="twoPane-collectionDetail">
-              <div class="tp-empty" id="twoPane-coll-empty">
-                <svg viewBox="0 0 24 24" width="48" height="48" fill="currentColor"><path d="M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm0 16H5V5h14v14zm-7-2c2.76 0 5-2.24 5-5s-2.24-5-5-5-5 2.24-5 5 2.24 5 5 5z"/></svg>
-                <p>Select a card to view details</p>
-              </div>
-              <div id="twoPane-coll-panel" style="display:none;"></div>
-            </div>
           </div>
         </div>
 
@@ -200,7 +172,7 @@ function appShellHTML() {
           <div class="view" id="graded-view">
             <div class="master-col" style="height:100%;">
               <div class="scroll-body" id="gradedScrollBody">
-                <div id="gradedHeaderWrap">
+                <div class="page-head">
                   <div class="top-bar">
                     <span class="brand">Graded</span>
                     <div class="total-count-pill" id="gradedCounter">0</div>
@@ -220,21 +192,14 @@ function appShellHTML() {
                 <div id="gradedList">${SKEL_GRADED}</div>
               </div>
             </div>
-            <div id="twoPane-gradedDetail">
-              <div class="tp-empty" id="twoPane-grad-empty">
-                <svg viewBox="0 0 24 24" width="48" height="48" fill="currentColor"><path d="M12 1L3 5v6c0 5.55 3.84 10.74 9 12 5.16-1.26 9-6.45 9-12V5l-9-4z"/></svg>
-                <p>Select a card to view details</p>
-              </div>
-              <div id="twoPane-grad-panel" style="display:none;"></div>
-            </div>
           </div>
         </div>
 
         <!-- SLOT 3: Stats -->
         <div class="page-slot" id="slot-stats">
           <div class="view" id="stats-view">
-            <div class="collapsible-header-wrap" id="statsHeaderWrap">
-              <div class="collapsible-header">
+            <div class="scroll-body" id="statsScrollBody">
+              <div class="page-head">
                 <div class="top-bar">
                   <span class="brand">Profile</span>
                   <button class="top-bar-icon-btn" id="settingsBtn" aria-label="Settings">
@@ -242,8 +207,6 @@ function appShellHTML() {
                   </button>
                 </div>
               </div>
-            </div>
-            <div class="scroll-body" id="statsScrollBody">
               <div id="statsContent">${SKEL_STATS}</div>
             </div>
           </div>
@@ -252,22 +215,12 @@ function appShellHTML() {
       </div><!-- /page-track -->
 
       <!-- Detail view (player cards) -->
-      <div class="view" id="detail-view" style="display:none; z-index:50;">
+      <div class="view" id="detail-view">
         <div class="master-col">
-          <div id="detail-view-empty">
-            <svg viewBox="0 0 24 24" width="52" height="52" fill="currentColor"><path d="M15 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm-9-2V7H4v3H1v2h3v3h2v-3h3v-2H6zm9 4c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z"/></svg>
-            <p>Select a player to browse their cards</p>
-          </div>
-
-          <!-- Purely decorative — banner/thumb/name/stat-pill. A plain overlay
-               that only ever animates via transform (GPU-composited, no
-               layout/reflow). Visible only at the very top of the list;
-               hides for any other scroll position and only comes back once
-               scrolled all the way back to the top. -->
-          <div id="detailHeroDecorative">
-
-            <!-- MOBILE BANNER (hidden on desktop) -->
-            <div id="playerBannerSection" style="height:160px; position:relative; flex-shrink:0; background:var(--md-surface-1);">
+          <div class="scroll-body" id="detailScrollBody">
+            <!-- Banner, photo, name and counts scroll away with the list -->
+            <div id="detailHero">
+            <div id="playerBannerSection">
               <img id="playerBanner" style="width:100%; height:100%; object-fit:cover;">
               <div style="position:absolute; inset:0; background:linear-gradient(transparent, var(--md-surface));"></div>
               <button class="top-bar-icon-btn" id="editPlayerBtn" aria-label="Edit player" style="position:absolute; top:calc(env(safe-area-inset-top) + 12px); right:56px; background:rgba(0,0,0,0.28); color:#fff; backdrop-filter:blur(8px); -webkit-backdrop-filter:blur(8px);">
@@ -278,8 +231,7 @@ function appShellHTML() {
               </button>
             </div>
 
-            <!-- MOBILE THUMB + NAME + PILL (hidden on desktop) -->
-            <div id="playerThumbSection" style="margin-top:-50px; padding:0 20px 12px; position:relative; display:flex; align-items:flex-end; gap:16px; z-index:15;">
+            <div id="playerThumbSection">
               <img id="playerThumb" style="width:80px; height:110px; border-radius:16px; border:4px solid var(--md-surface); object-fit:cover; background:#eee; box-shadow:0 4px 12px rgba(0,0,0,0.1);">
               <div id="playerDetailPill" style="padding-bottom:8px; flex:1; min-width:0;">
                 <h2 id="playerName" style="font-size:24px; font-family:'Google Sans Display'; margin:0 0 6px;"></h2>
@@ -295,20 +247,8 @@ function appShellHTML() {
                 </div>
               </div>
             </div>
-          </div>
-
-          <div class="scroll-body" id="detailScrollBody">
-            <!-- Compact bar: back + name + search. Lives in normal document
-                 flow as the first child of the scroll list — native
-                 position:sticky (same technique as the year-group-headers)
-                 gives it correct positioning for free (visible right below
-                 the hero at rest via the margin-top spacer, pinned at top:0
-                 once scrolled past it). A separate JS-driven transform is
-                 layered on top of that for toolbar-style show/hide:
-                 auto-hides on scroll-down, reveals on scroll-up from
-                 anywhere — identical technique to the floating nav toolbar
-                 (initNavBarAutoHide). -->
-            <div id="detailCompactHeader">
+            </div>
+            <div class="page-head">
               <div class="search-filter-row" id="detailSearchRow">
                 <button class="detail-search-back-btn" id="detailSearchBackBtn" aria-label="Back">
                   <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="12" x2="5" y2="12"></line><polyline points="12 19 5 12 12 5"></polyline></svg>
@@ -319,39 +259,31 @@ function appShellHTML() {
                     <span class="material-symbols-outlined" style="font-size:18px;">close</span>
                   </button>
                 </div>
-                <!-- Wide layout only (this row moves into the global top bar);
-                     the phone hero shows the same stats under the name -->
-                <div class="player-stat-pill row-stat-pill" id="topBarStats" style="display:none;">
-                  <span class="stat-pill-label">sleevd</span>
-                  <strong id="topBarSleevd">0</strong>
-                  <span class="stat-pill-sep">·</span>
-                  <span class="stat-pill-label">unsleevd</span>
-                  <strong id="topBarUnsleevd">0</strong>
-                  <span class="stat-pill-sep">·</span>
-                  <span class="stat-pill-label">graded</span>
-                  <strong id="topBarGraded">0</strong>
-                </div>
-                <button class="dd-btn" id="detailEditBtn" aria-label="Edit player">
-                  <span class="material-symbols-outlined">edit</span>
-                </button>
               </div>
               ${filterChips('detailFilterChips', ['wishlist', 'favorite', 'graded', 'rc', 'auto', 'mem', 'numbered'])}
             </div>
-            <div id="cardList"></div>
+            <div id="cardList">${SKEL_ROWS}</div>
           </div>
           <div class="fast-scroll-bar" id="detailFastScroll"><div class="fast-scroll-thumb"></div></div>
           <button class="wide-fab" id="addCardDetailFab" title="Add card">
             <span class="material-symbols-outlined" style="font-size:26px;">add</span>
           </button>
         </div>
-        <div id="twoPane-cardDetail">
-          <div class="tp-empty" id="twoPane-empty">
-            <svg viewBox="0 0 24 24" width="48" height="48" fill="currentColor"><path d="M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm0 16H5V5h14v14zm-7-2c2.76 0 5-2.24 5-5s-2.24-5-5-5-5 2.24-5 5 2.24 5 5 5z"/></svg>
-            <p>Select a card to view details</p>
-          </div>
-          <div id="twoPane-panel" style="display:none;"></div>
-        </div>
       </div>
+
+      <!-- The one card detail view: a sheet over the page on small screens, a
+           column beside the list from 840px (style.css → CARD PANE) -->
+      <div id="card-scrim"></div>
+      <aside id="card-pane" aria-label="Card details">
+        <div class="sheet-handle"></div>
+        <div id="swipeHint"      class="swipe-hint swipe-hint-left">← prev</div>
+        <div id="swipeHintRight" class="swipe-hint swipe-hint-right">next →</div>
+        <div class="tp-empty">
+          <span class="material-symbols-outlined">style</span>
+          <p>Select a card to view details</p>
+        </div>
+        <div id="card-panel"></div>
+      </aside>
 
     </div><!-- /page-container -->
 
@@ -359,26 +291,21 @@ function appShellHTML() {
 </div><!-- /app-shell -->
 
 <!-- MOBILE NAV BAR (3 pages + FAB inside pill) -->
-<nav id="nav-bar">
+<nav id="nav-bar" aria-label="Main">
   <div id="nav-indicator"></div>
-  <button class="nav-item active" id="nav-players"    data-page="players">
+  <button class="nav-item active" id="nav-players"    data-page="players" aria-label="Players">
     <span class="material-symbols-outlined">cards_stack</span>
   </button>
-  <button class="nav-item" id="nav-collection" data-page="collection">
+  <button class="nav-item" id="nav-collection" data-page="collection" aria-label="Collection">
     <span class="material-symbols-outlined">inventory_2</span>
   </button>
-  <button class="nav-item" id="nav-graded"    data-page="graded">
+  <button class="nav-item" id="nav-graded"    data-page="graded" aria-label="Graded">
     <span class="material-symbols-outlined">g_mobiledata_badge</span>
   </button>
-  <button id="nav-fab">
+  <button id="nav-fab" aria-label="Add">
     <span class="material-symbols-outlined" style="font-size:24px;">add</span>
   </button>
 </nav>
-
-<!-- STANDALONE FLOATING FAB (fold layout 840–1279px only) -->
-<button id="floating-fab">
-  <span class="material-symbols-outlined" style="font-size:24px;">add</span>
-</button>
 
 <!-- SETTINGS PAGE (full-screen push, slides in from right) -->
 <div id="settings-page">
@@ -449,26 +376,6 @@ function appShellHTML() {
   <img id="imgLightboxImg" alt="">
   <button id="imgLightboxNext" aria-label="Next">&#8250;</button>
   <div id="imgLightboxCounter"></div>
-</div>
-
-<!-- CARD DETAIL SHEETS -->
-<div class="sheet" id="cardDetailSheet">
-  <div class="sheet-handle"></div>
-  <div id="swipeHint">← prev</div>
-  <div id="swipeHintRight">next →</div>
-  <div id="cardDetailPanel"></div>
-</div>
-<div class="sheet" id="collectionCardSheet">
-  <div class="sheet-handle"></div>
-  <div id="swipeHintColl"      class="swipe-hint swipe-hint-left">← prev</div>
-  <div id="swipeHintCollRight" class="swipe-hint swipe-hint-right">next →</div>
-  <div id="collectionCardPanel"></div>
-</div>
-<div class="sheet" id="gradedCardSheet">
-  <div class="sheet-handle"></div>
-  <div id="swipeHintGrad"      class="swipe-hint swipe-hint-left">← prev</div>
-  <div id="swipeHintGradRight" class="swipe-hint swipe-hint-right">next →</div>
-  <div id="gradedCardPanel"></div>
 </div>
 
 <!-- CARD SEARCH SHEET -->
