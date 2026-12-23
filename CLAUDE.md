@@ -6,7 +6,8 @@
 **Stack:** Vite 5 + Vanilla JS (ES modules) + Firebase (Firestore + Storage + Auth + Hosting) + Cloud Run functions (`functions/`) for the Cardsight and PSA proxies  
 **Branches:** `main` is production. Work on a feature branch and open a PR into `main`; merging deploys.  
 **Run:** `npm run dev`  
-**Deploy:** pushing to `main` builds and publishes to Firebase Hosting via `.github/workflows/deploy.yml` (needs the `FIREBASE_SERVICE_ACCOUNT` repo secret: a service account key with Firebase Hosting Admin, Cloud Run Viewer, API Keys Viewer and Service Usage Consumer). Manual fallback: `npm run build && firebase deploy --only hosting`.
+**Test:** `npm run test:e2e` drives the real app in Chromium with made-up cards (`test/`: `src/firebase.js` is swapped for `firebase-fake.js`, so keep their exports in step). Runs on every PR.  
+**Deploy:** `.github/workflows/deploy.yml` tests every PR; a push to `main` tests, then publishes the app, the Firestore/Storage rules and the `cardsight` function. Service account roles are listed at the top of that file. Manual fallback: `npm run build && firebase deploy --only hosting`.
 
 ---
 
@@ -87,6 +88,7 @@ src/
     market-value.js    — Cardsight pricing → saved MarketValue on cards; resolveParallel()
     population.js      — lookupPopulation(card): pop + pop higher from Cardsight
 
+test/                  — browser tests: e2e.mjs, firebase-fake.js, vite.config.js
 functions/index.js     — Cloud Run: `cardsight` (/api/cardsight/**); `psalookup` (/api/psa) is unused since PSA ended its free API
 ```
 
@@ -115,7 +117,6 @@ transition: box-shadow 0.25s cubic-bezier(0.2,0,0,1), transform 0.25s cubic-bezi
 ## Cardsight AI Integration
 
 **Client:** `src/cardsight.js` mirrors the subset of the `cardsightai` SDK the app uses (same `{ data, error }` shape) but sends every call to `/api/cardsight/...` with the user's Firebase ID token. The Cloud Run function in `functions/index.js` checks the path against an allowlist and adds the API key from the `CARDSIGHT_API_KEY` secret. Never put the key in a `VITE_` env var: those are baked into the public bundle.
-**MCP server:** configured in `.claude/settings.json` for Claude Code sessions
 
 ### Current integrations
 | Feature | Where | How |
@@ -175,15 +176,10 @@ PopVariant ('base' | Cardsight parallel id: version picked for the pop lookup)
 ```
 Pop fields keep their `PSA` prefix but hold whichever company's pop (from Cardsight). PSA's free cert API was discontinued in Oct 2026 (paid tiers from $179/yr), so the app no longer calls it; the cert is checked on the grader's website via `registryUrl()` in `utils.js`.
 
-Adding a Cardsight endpoint means adding it to `CARDSIGHT_ALLOWED` in `functions/index.js` **and deploying functions** (`firebase deploy --only functions:cardsight`); the GitHub workflow deploys hosting only.
+Adding a Cardsight endpoint means adding it to `CARDSIGHT_ALLOWED` in `functions/index.js`; merging deploys it. A new Cardsight key goes in Google Secret Manager as a new version of `CARDSIGHT_API_KEY`, then run the workflow by hand so the function picks it up. `psalookup` is not deployed by the workflow.
 A sold card keeps its `Owned` flag; `isOwned()` returns false while `Sold` is set, and `isWanted()` (unsleevd) excludes sold cards. Sale prompt + helpers live in `src/components/sold-prompt.js`.
 
 **Collection: `Players`** (document id = player name at creation; renaming changes `Player`, not the id)
 ```
 Player (name), Sport, Main Image (URL), Banner_Image (URL)
 ```
-
----
-
-## MCP Tools Available (new sessions)
-The Cardsight MCP server (`https://mcp.cardsight.ai`) is configured in `.claude/settings.json`. Available tools include: `search_cards`, `search_catalog`, `get_card`, `get_card_pricing`, `get_card_pricing_bulk`, `get_card_marketplace`, `get_card_population`, `get_card_image`, `search_sets`, `search_releases`, `search_parallels`, `identify_card`.

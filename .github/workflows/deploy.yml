@@ -1,18 +1,18 @@
-# Builds the app and publishes it to Firebase Hosting on every push to main.
+# Tests every pull request. On a push to main, tests and then publishes
+# everything: the app, the Firestore/Storage rules and the Cardsight function.
 #
-# One-time setup: add a repository secret named FIREBASE_SERVICE_ACCOUNT
-# containing the JSON key of a service account on project sleevd-7214c with the
-# roles "Firebase Hosting Admin", "Cloud Run Viewer" (the /api/* rewrites point
-# at Cloud Run), "API Keys Viewer" and "Service Usage Consumer" (the CLI checks
-# that the Hosting API is enabled; without it the deploy fails with a 403 on
-# serviceusage.services.get).
-#
-# This deploys hosting only (the app files). Firestore/Storage rules and the
-# Cloud Run services behind /api/* are not touched.
+# One-time setup: a repository secret named FIREBASE_SERVICE_ACCOUNT holding the
+# JSON key of a service account on project sleevd-7214c with the roles
+#   Firebase Admin, Cloud Run Admin, Service Account User, Secret Manager Viewer,
+#   API Keys Viewer, Service Usage Consumer
+# The Cardsight key itself lives in Google Secret Manager (CARDSIGHT_API_KEY),
+# never here or in the repo. After changing it there, run this workflow by hand
+# (Actions → Test and deploy → Run workflow) so the function picks it up.
 
-name: Deploy to Firebase Hosting
+name: Test and deploy
 
 on:
+  pull_request:
   push:
     branches: [main]
   workflow_dispatch:
@@ -20,28 +20,62 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: firebase-hosting-deploy
-  cancel-in-progress: false
-
 jobs:
-  deploy:
+  test:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v5
-
       - uses: actions/setup-node@v5
         with:
           node-version: 22
-
       # package-lock.json is gitignored, so install fresh rather than `npm ci`
       - run: npm install --no-audit --no-fund
-
       - run: npm run build
-
-      - uses: FirebaseExtended/action-hosting-deploy@v0
+      - run: node --check functions/index.js
+      - name: Install the test browser
+        run: |
+          npm install -g playwright@1.63.0
+          playwright install --with-deps chromium
+      - run: npm run test:e2e
+      - uses: actions/upload-artifact@v4
+        if: failure()
         with:
-          repoToken: ${{ secrets.GITHUB_TOKEN }}
-          firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
-          projectId: sleevd-7214c
-          channelId: live
+          name: screenshots
+          path: test-results
+          if-no-files-found: ignore
+
+  deploy:
+    needs: test
+    # The key is only ever given to code that is already on main
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    concurrency:
+      group: firebase-deploy
+      cancel-in-progress: false
+    env:
+      FIREBASE: npx --yes firebase-tools@16.0.1
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - run: npm install --no-audit --no-fund
+      - run: npm install --no-audit --no-fund --prefix functions
+      - run: npm run build
+      - name: Unpack the deploy key
+        env:
+          SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: |
+          printf '%s' "$SERVICE_ACCOUNT" > "$RUNNER_TEMP/key.json"
+          echo "GOOGLE_APPLICATION_CREDENTIALS=$RUNNER_TEMP/key.json" >> "$GITHUB_ENV"
+      - name: Publish the app and security rules
+        run: $FIREBASE deploy --only hosting,firestore:rules,storage --project sleevd-7214c --non-interactive
+      # Skipped by Firebase when neither the code nor the Cardsight key changed.
+      # --force only accepts the default clean-up of old builds without asking.
+      - name: Publish the Cardsight function
+        run: $FIREBASE deploy --only functions:cardsight --project sleevd-7214c --non-interactive --force
+      - name: Remove the deploy key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/key.json"
