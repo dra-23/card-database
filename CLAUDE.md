@@ -83,6 +83,7 @@ src/
     price-prompt.js    — price entry prompt
     notes-prompt.js    — notes entry prompt
     sold-prompt.js     — Mark as Sold prompt + markCardSold()/unmarkCardSold()
+    update-bar.js      — registers the service worker; "New version ready" bar
     offline.js         — "Offline" / "Back online" note
     undo-bar.js        — showUndo(message, onUndo) snackbar
     cardsight-link.js  — match a card to a Cardsight catalog entry
@@ -158,6 +159,9 @@ Collection, Graded and a player's cards are drawn by `createCardList()` in `src/
 ### Photos
 - **Show** a photo with `photo(url)` (lists, tiles) or `photo(url, 'large')` (the card itself), from `utils.js`. It points at `/_photo/…`, which `public/photo-sw.js` answers with a reduced copy saved on the phone. `getCleanImg()` gives the original address; use it for saving, not for showing.
 - **Add** a photo with `savePhoto(col, id, field, folder, file)` from `photos.js`, never `uploadBytes` directly. It waits in IndexedDB until uploaded, then writes the address to the card. Until then `state` puts a `blob:` address in that field so it shows everywhere; `firebase.js` strips those from every save. When a photo is removed or swapped for a link, also call `dropPhoto()`.
+
+### New versions
+The service worker is in `prompt` mode: a new version installs and waits, `update-bar.js` offers it, and tapping Update activates it and reloads. It looks for one at startup, on returning to the app, on reconnecting and hourly. Don't call `skipWaiting()` anywhere else: it would swap files under an open form.
 
 ### Offline
 `setDoc` / `updateDoc` / `deleteDoc` from `src/firebase.js` go through `settle()`: they return at once when offline and after 3 seconds at most, with Firestore sending the write later. Don't import them from `firebase/firestore`, and don't use `addDoc` (choose the id with `doc(collection(db, 'Cards'))`, so a retry can't add the card twice).

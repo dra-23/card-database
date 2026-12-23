@@ -21,6 +21,7 @@ import { openBadgePicker, closeBadgePicker, initBadgePicker } from './components
 import { closeCardsightLink, initCardsightLink } from './components/cardsight-link.js'
 import { initCardsightUsage } from './components/cardsight-usage.js'
 import { initPhotos } from './photos.js'
+import { initUpdates } from './components/update-bar.js'
 import { initOffline } from './components/offline.js'
 import { initImagePlaceholders, initChoiceChips, isOwned, isWanted } from './utils.js'
 
@@ -92,6 +93,7 @@ function startApp() {
   // Firestore
   initPhotos().then(state.subscribeFirestore)
   initOffline()
+  initUpdates()
   initCardsightUsage()
   state.on('players:updated', _onDataChanged)
   state.on('cards:updated', _onDataChanged)

@@ -3,7 +3,8 @@
 import { createRequire } from 'node:module'
 import { execSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
-import { mkdirSync } from 'node:fs'
+import { mkdirSync, readFileSync, existsSync } from 'node:fs'
+import { extname } from 'node:path'
 import { createServer } from 'node:http'
 import { preview } from 'vite'
 
@@ -26,7 +27,7 @@ function check(name, ok, detail) {
   console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${ok ? '' : '  ' + JSON.stringify(detail)}`)
 }
 
-async function open(width, height, hash = '', { offline = false, query = '' } = {}) {
+async function open(width, height, hash = '', { offline = false, query = '', base = URL_ } = {}) {
   // `offline`: with the real service worker, whose requests can't be faked here
   const ctx = await browser.newContext({ viewport: { width, height }, hasTouch: true, serviceWorkers: offline ? 'allow' : 'block' })
   // Nothing leaves the machine: card pictures are drawn here, the rest is refused
@@ -36,7 +37,7 @@ async function open(width, height, hash = '', { offline = false, query = '' } = 
   const page = await ctx.newPage()
   page.errors = []
   page.on('pageerror', e => page.errors.push(e.message))
-  await page.goto(URL_ + query + hash)
+  await page.goto(base + query + hash)
   await page.waitForSelector('.player-tile:not(.skel-tile)', { state: 'attached' })
   await wait(page)
   return page
@@ -287,7 +288,48 @@ async function interruptedUpload() {
   return page
 }
 
-const tests = [phone, saving, fold, longLists, offline, interruptedUpload, ...SIZES.map(z => Object.defineProperty(layout(z), 'name', { value: 'size ' + z.join('x') }))]
+// A new version is offered, waits for a tap, and keeps your place
+async function newVersion() {
+  // The built app on a server whose service worker can change, like a deploy
+  let version = 1
+  const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png' }
+  const site = createServer((q, r) => {
+    const path = q.url.split('?')[0]
+    const file = fileURLToPath(new URL('../dist-e2e' + (path === '/' ? '/index.html' : path), import.meta.url))
+    if (!existsSync(file)) { r.writeHead(404); return r.end() }
+    r.writeHead(200, { 'Content-Type': TYPES[extname(file)] || 'text/plain', 'Cache-Control': 'no-cache' })
+    r.end(path === '/sw.js' ? readFileSync(file) + `\n// version ${version}` : readFileSync(file))
+  })
+  await new Promise(r => site.listen(0, r))
+  const page = await open(390, 844, '#/collection', { offline: true, query: '?img=http://localhost:9', base: `http://localhost:${site.address().port}/` })
+  await page.waitForFunction(() => navigator.serviceWorker.controller)
+  await wait(page)
+  check('update: nothing offered on a first visit', !await page.$('#update-bar'))
+
+  const comeBack = () => page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+  const showing = () => eventually(() => page.evaluate(() => {
+    const b = document.getElementById('update-bar'); return !!b && getComputedStyle(b).opacity === '1'
+  }), Boolean)
+  const gone = () => eventually(() => page.$('#update-bar'), b => !b).then(b => !b)
+  version = 2; await comeBack()
+  check('update: offered on coming back to the app', await showing())
+  await page.evaluate(() => { window._sameVisit = true; window._openCardForm(null, 'collection') }); await still(page)
+  check('update: stays out of the way of a form', await page.evaluate(() => getComputedStyle(document.getElementById('update-bar')).opacity) === '0')
+  await page.goBack(); await still(page)
+  await page.tap('#update-bar [data-later]')
+  check('update: Not now puts it away without reloading', await gone() && await page.evaluate(() => window._sameVisit === true))
+
+  version = 3; await comeBack(); await showing()
+  await Promise.all([page.waitForEvent('load'), page.tap('#update-bar [data-update]')])
+  await page.waitForSelector('#collectionList .card-item'); await wait(page, 800)
+  const s = await look(page)
+  const waiting = await page.evaluate(async () => !!(await navigator.serviceWorker.getRegistration()).waiting)
+  check('update: tapping it switches over and keeps your place', s.collection === 390 && !waiting && !await page.$('#update-bar'), { s, waiting })
+  site.closeAllConnections(); site.close()
+  return page
+}
+
+const tests = [phone, saving, fold, longLists, newVersion, offline, interruptedUpload, ...SIZES.map(z => Object.defineProperty(layout(z), 'name', { value: 'size ' + z.join('x') }))]
 await Promise.all([0, 1, 2, 3].map(async () => {
   for (let t; (t = tests.shift());) {
     try {
