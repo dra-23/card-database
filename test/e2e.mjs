@@ -1,0 +1,178 @@
+// Browser tests with made-up cards: npm run test:e2e
+// Needs Playwright with Chromium: npm i -g playwright && playwright install chromium
+import { createRequire } from 'node:module'
+import { execSync } from 'node:child_process'
+import { fileURLToPath } from 'node:url'
+import { mkdirSync } from 'node:fs'
+import { preview } from 'vite'
+
+const require = createRequire(import.meta.url)
+let pw
+try { pw = require('playwright') }
+catch { pw = require(execSync('npm root -g').toString().trim() + '/playwright') }
+
+const server = await preview({
+  configFile: fileURLToPath(new URL('./vite.config.js', import.meta.url)),
+  preview: { port: 4173, strictPort: false }, logLevel: 'error',
+})
+const URL_ = server.resolvedUrls.local[0]
+const shots = fileURLToPath(new URL('../test-results', import.meta.url))
+const browser = await pw.chromium.launch()
+
+let failed = 0
+function check(name, ok, detail) {
+  if (!ok) failed++
+  console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${ok ? '' : '  ' + JSON.stringify(detail)}`)
+}
+
+async function open(width, height, hash = '') {
+  const ctx = await browser.newContext({ viewport: { width, height }, hasTouch: true, serviceWorkers: 'block' })
+  // Nothing leaves the machine: card pictures are drawn here, the rest is refused
+  await ctx.route(u => u.origin !== new URL(URL_).origin, r => r.request().url().startsWith('http://img.test/')
+    ? r.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="250" height="350"><rect width="250" height="350" fill="#68a"/></svg>' })
+    : r.abort())
+  const page = await ctx.newPage()
+  page.errors = []
+  page.on('pageerror', e => page.errors.push(e.message))
+  await page.goto(URL_ + hash)
+  await page.waitForSelector('.player-tile:not(.skel-tile)', { state: 'attached' })
+  await wait(page)
+  return page
+}
+const wait = (page, ms = 500) => page.waitForTimeout(ms)
+const goTo = async (page, hash) => { await page.evaluate(h => { location.hash = h }, hash); await wait(page) }
+
+// Width of each part that is really on screen (0 = not showing), and the address
+const look = page => page.evaluate(() => {
+  const width = sel => {
+    const e = document.querySelector(sel), cs = getComputedStyle(e), b = e.getBoundingClientRect()
+    if (cs.visibility === 'hidden' || cs.display === 'none') return 0
+    return b.left < innerWidth - 1 && b.right > 1 && b.top < innerHeight - 1 && b.bottom > 1 ? Math.round(b.width) : 0
+  }
+  return {
+    hash: location.hash,
+    gallery: width('#gallery-view'), collection: width('#collection-view'), graded: width('#graded-view'),
+    profile: width('#stats-view'), player: width('#detail-view'), card: width('#card-pane'),
+    bar: width('#nav-bar'), rail: width('#nav-rail'),
+    sheet: [...document.querySelectorAll('.open')].map(e => e.id).join(), scrim: width('#globalScrim') > 0,
+    name: ['.cd2-player-name', '.cd2-subtitle'].map(s => document.querySelector('#card-panel ' + s)?.textContent).join(' '),
+  }
+})
+
+async function swipe(page, x1, y1, x2, y2) {
+  const c = await page.context().newCDPSession(page)
+  const touch = (type, x, y) => c.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] })
+  await touch('touchStart', x1, y1)
+  for (let i = 1; i <= 8; i++) { await touch('touchMove', x1 + (x2 - x1) * i / 8, y1 + (y2 - y1) * i / 8); await wait(page, 16) }
+  await touch('touchEnd')
+  await wait(page, 700)
+}
+
+// ── Every screen size shows the right parts, and nothing runs off the side ──
+const SIZES = [[320, 568], [390, 844], [844, 390], [768, 1024], [884, 1104], [1280, 800], [1920, 1080], [2560, 1080]]
+const layout = ([w, h]) => async () => {
+  const page = await open(w, h), at = `${w}x${h}`
+  let s = await look(page)
+  check(`${at} gallery and one navigation`, s.gallery > 0 && (w < 840 ? s.bar && !s.rail : s.rail && !s.bar), s)
+  await goTo(page, '#/collection/c280'); s = await look(page)
+  check(`${at} card beside or over the list`, s.collection >= Math.min(w, 370) - 1 && s.card >= Math.min(w, 370) - 1 && (w < 840 || s.collection + s.card <= w - s.rail + 1), s)
+  await goTo(page, '#/players/Player%2011/c133'); s = await look(page)
+  check(`${at} player and card`, s.player > 0 && s.card > 0 && (w < 1280 || s.gallery > 0), s)
+  await goTo(page, '#/graded'); s = await look(page)
+  check(`${at} graded`, s.graded > 0 && !s.collection && !s.gallery, s)
+  await goTo(page, '#/profile'); s = await look(page)
+  check(`${at} profile`, s.profile > 0 && !s.graded, s)
+  const wide = await page.evaluate(() => [...document.querySelectorAll('body, .scroll-body, #card-panel')]
+    .filter(e => e.scrollWidth > e.clientWidth + 1 && !/hidden|clip/.test(getComputedStyle(e).overflowX)).map(e => e.id || 'body'))
+  check(`${at} nothing scrolls sideways`, !wide.length, wide)
+  return page
+}
+
+async function phone() {
+  const page = await open(390, 844)
+  let s
+  await page.tap('.player-tile[data-player-id="Player 11"]'); await wait(page); s = await look(page)
+  check('phone: tap a player', s.player === 390 && s.hash === '#/players/Player%2011', s)
+  await page.tap('#cardList .card-item:nth-child(1)'); await wait(page); s = await look(page)
+  check('phone: tap a card', s.card === 390 && !s.bar, s)
+  const first = s.name
+  await swipe(page, 320, 600, 60, 600); s = await look(page)
+  check('phone: swipe to the next card', s.card === 390 && s.name !== first, s)
+  await page.goBack(); await wait(page); s = await look(page)
+  check('phone: Back closes the card', !s.card && s.player === 390, s)
+  await page.tap('#cardList .card-item:nth-child(1)'); await wait(page)
+  await swipe(page, 200, 30, 200, 400); s = await look(page)
+  check('phone: drag the card down to close it', !s.card && s.player === 390, s)
+  await swipe(page, 60, 600, 330, 600); s = await look(page)
+  check('phone: swipe back to all players', !s.player && s.gallery === 390, s)
+  await swipe(page, 330, 600, 60, 600); s = await look(page)
+  check('phone: swipe to Collection', s.collection === 390 && s.hash === '#/collection', s)
+  await page.evaluate(() => { document.getElementById('collectionScrollBody').scrollTop = 900 }); await wait(page)
+  await page.tap('#nav-graded'); await wait(page); await page.goBack(); await wait(page)
+  const top = await page.evaluate(() => document.getElementById('collectionScrollBody').scrollTop)
+  check('phone: Collection keeps its scroll position', top > 850, top)
+  await page.tap('#nav-fab'); await wait(page); s = await look(page)
+  check('phone: add opens the search sheet', s.sheet === 'cardSearchSheet' && s.scrim, s)
+  await page.evaluate(() => document.getElementById('csManualBtn').click()); await wait(page); s = await look(page)
+  check('phone: manual entry opens the form', s.sheet === 'cardFormSheet', s)
+  await page.goBack(); await wait(page); s = await look(page)
+  check('phone: Back closes only the form', !s.sheet && !s.scrim && s.collection === 390, s)
+  return page
+}
+
+async function saving() {
+  const page = await open(390, 844, '#/collection/c280')
+  let s = await look(page)
+  check('link opens its card', s.card === 390 && s.hash.endsWith('c280'), s)
+  await page.reload(); await page.waitForSelector('#card-panel .cd2-player-name'); await wait(page); s = await look(page)
+  check('refresh keeps the card', s.card === 390 && s.hash.endsWith('c280'), s)
+  await page.tap('#card-panel [data-fav-toggle]'); await wait(page)
+  check('favourite is saved', await page.evaluate(() => document.querySelector('#card-panel [data-fav-toggle]').classList.contains('active')))
+  await page.evaluate(() => window._confirmDeleteCard('c280')); await page.tap('#_delConfirm'); await wait(page); s = await look(page)
+  check('delete closes the card', !s.card && s.collection === 390 && !await page.$('[data-card-id=c280]'), s)
+  await page.tap('.undo-bar-btn'); await wait(page)
+  check('undo brings it back', !!await page.$('[data-card-id=c280]'))
+  await goTo(page, '#/players/Nobody/none'); s = await look(page)
+  check('a dead link shows all players', s.gallery === 390 && !s.player && !s.card, s)
+  return page
+}
+
+async function fold() {
+  const page = await open(884, 1104)
+  await page.click('.player-tile[data-player-id="Player 11"]'); await wait(page)
+  await page.click('#cardList .card-item:nth-child(2)'); await wait(page)
+  const before = await look(page)
+  await page.setViewportSize({ width: 390, height: 844 }); await wait(page, 700); let s = await look(page)
+  check('folding keeps the card', s.card === 390 && s.name === before.name && s.hash === before.hash, s)
+  await page.setViewportSize({ width: 884, height: 1104 }); await wait(page, 700); s = await look(page)
+  check('unfolding keeps the card', s.player === before.player && s.card === before.card && s.name === before.name, s)
+  await page.click('#detailSearchBackBtn'); await wait(page); s = await look(page)
+  check('back arrow returns to all players', !s.player && s.gallery > 0, s)
+  await page.click('#rail-collection'); await wait(page)
+  await page.click('#collectionList .card-item:nth-child(2)'); await wait(page)
+  await page.click('#card-panel [data-card-edit]'); await wait(page); s = await look(page)
+  check('edit opens the form', s.sheet === 'cardFormSheet' && s.scrim, s)
+  await page.click('#cancelCardFormBtn'); await wait(page); s = await look(page)
+  check('cancel closes it', !s.sheet && !s.scrim && s.card > 0, s)
+  return page
+}
+
+const tests = [phone, saving, fold, ...SIZES.map(z => Object.defineProperty(layout(z), 'name', { value: 'size ' + z.join('x') }))]
+await Promise.all([0, 1, 2, 3].map(async () => {
+  for (let t; (t = tests.shift());) {
+    try {
+      const page = await t()
+      check(`${t.name}: no page errors`, !page.errors.length, page.errors)
+      await page.context().close()
+    } catch (e) {
+      check(t.name, false, e.message)
+      mkdirSync(shots, { recursive: true })
+      await Promise.all(browser.contexts().flatMap(c => c.pages()).map((p, i) => p.screenshot({ path: `${shots}/${t.name}-${i}.png` }).catch(() => {})))
+    }
+  }
+}))
+
+await browser.close()
+await new Promise(r => server.httpServer.close(r))
+console.log(failed ? `\n${failed} failed` : '\nAll passed')
+process.exit(failed ? 1 : 0)
