@@ -58,6 +58,7 @@ src/
   layout.js            — paintRoute() (route → <body> attributes), phone page swipe
   state.js             — Firestore subscriptions, global state
   cardsight.js         — Cardsight client: calls /api/cardsight (key held server-side)
+  list.js              — createCardList() / createGrid(): draws the lists; only changed rows, only near the screen
   theme.js             — light/dark/system theme, localStorage persist
   gestures.js          — sheet drag-to-dismiss, card pane swipe, hide-on-scroll, long-press
   utils.js             — isOwned()/isSold()/isWanted(), matchesSearch(), getCleanImg(), escapeAttr(), confirmDialog()
@@ -140,6 +141,15 @@ When adding a new card and selecting a photo, `card-form.js` automatically calls
 
 ### Card navigation context
 `handleCardTap(cardId, ctx)`: `ctx` is `'player'`, `'collection'`, or `'graded'` and decides the address and which list prev/next swipes through (`state.cardNeighbours()`). Going card to card replaces the history entry, so Back closes the card.
+
+### Lists
+Collection, Graded and a player's cards are drawn by `createCardList()` in `src/list.js`, the player tiles by `createGrid()`. Pages work out what to show and call `list.show(groups, { reset, extra })`; never write to a list's `innerHTML`.
+
+- A row is rebuilt only when its card is a different object or its `extra` string changed, so **anything a row shows that isn't on the card itself must be in `extra`** (player name, sort mode, owned count).
+- `state.js` keeps the same object for documents that didn't change. **Never edit a card or player in place**; save it and let the snapshot replace it.
+- Rows far from the screen don't exist yet, so don't look up a card's row in the DOM to find out about the card.
+- Pass `keepPlace` to the page's render function when the data changed, and leave it out when the filter, search or sort did (back to the top).
+- Look players up with `state.playerById(id)` / `state.playerName(card)`, and sort with `compareText` / `compareNumber` from `utils.js`.
 
 ### Search
 `matchesSearch(card, query, players)` in `utils.js`, used by Collection, Graded and player detail. AND-token matching: the query splits on spaces and every token must appear in the card's text: year, set, manufacturer, sport, team, player name and id, number (with or without `#`), parallel, serial, and grading company + grade. Player ids are the name at creation, so a renamed player is only found by name via the `players` lookup.

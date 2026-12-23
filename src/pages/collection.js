@@ -1,12 +1,16 @@
 import * as state from '../state.js'
-import { getCleanImg, isOwned, isWanted, isSold, soldBadgeHTML, matchesSearch, escapeAttr, imgPh, emptyStateHTML, clearLabel } from '../utils.js'
+import { getCleanImg, isOwned, isWanted, isSold, soldBadgeHTML, matchesSearch, compareText, compareNumber, escapeAttr, imgPh, emptyStateHTML, clearLabel } from '../utils.js'
 import { savedMarketValue } from '../services/market-value.js'
+import { createCardList } from '../list.js'
 
-export function renderCollectionView({ preserveScroll = false } = {}) {
+const list = createCardList('collectionList', 'collectionScrollBody', {
+  gridClass: 'collection-card-list', rowHeight: 100,
+  build: (c, extra) => buildCollectionRow(c, extra.split('|')[0] || null),
+})
+
+/** `keepPlace`: the cards changed, not what's being shown */
+export function renderCollectionView({ keepPlace = false } = {}) {
   if (!state.cardsLoaded) return
-
-  const scrollEl = document.getElementById('collectionScrollBody')
-  const savedScroll = preserveScroll ? (scrollEl?.scrollTop ?? 0) : 0
 
   // 1. Filter
   let cards = state.collShowWishlistOnly
@@ -35,10 +39,10 @@ export function renderCollectionView({ preserveScroll = false } = {}) {
     const yA = parseInt(a.Year) || 0, yB = parseInt(b.Year) || 0
     if (yA !== yB) return yA - yB
     const setA = (a.Set || '').toLowerCase(), setB = (b.Set || '').toLowerCase()
-    if (setA !== setB) return setA.localeCompare(setB)
+    if (setA !== setB) return compareText(setA, setB)
     const spA = (a.Sport || '').toLowerCase(), spB = (b.Sport || '').toLowerCase()
-    if (spA !== spB) return spA.localeCompare(spB)
-    return String(a.Number ?? '').localeCompare(String(b.Number ?? ''), undefined, { numeric: true })
+    if (spA !== spB) return compareText(spA, spB)
+    return compareNumber(a.Number, b.Number)
   }
 
   // Value / Gain-Loss use market values saved on each card (no API calls);
@@ -64,13 +68,13 @@ export function renderCollectionView({ preserveScroll = false } = {}) {
   } else if (sortBy === 'sport') {
     cards.sort((a, b) => {
       const sA = (a.Sport || '').toLowerCase(), sB = (b.Sport || '').toLowerCase()
-      if (sA !== sB) return sA.localeCompare(sB)
+      if (sA !== sB) return compareText(sA, sB)
       return subSort(a, b)
     })
   } else if (sortBy === 'set') {
     cards.sort((a, b) => {
       const setA = (a.Set || '').toLowerCase(), setB = (b.Set || '').toLowerCase()
-      if (setA !== setB) return setA.localeCompare(setB)
+      if (setA !== setB) return compareText(setA, setB)
       return subSort(a, b)
     })
   } else {
@@ -81,10 +85,6 @@ export function renderCollectionView({ preserveScroll = false } = {}) {
   if (counterEl) counterEl.innerText = cards.length
 
   state.setCollCardSequence(cards.map(c => c.id))
-
-  const container = document.getElementById('collectionList')
-  if (!container) return
-  container.innerHTML = ''
 
   // 3. Group by sort mode
   const groups = new Map()
@@ -110,103 +110,30 @@ export function renderCollectionView({ preserveScroll = false } = {}) {
     const hasFilters = state.collShowWishlistOnly || state.collShowSoldOnly || state.collShowGradedOnly || state.collShowFavoriteOnly ||
       state.collFilterRC || state.collFilterAuto || state.collFilterMem || state.collFilterNumbered
     const hasSearch = !!state.collSearchQuery
-    container.innerHTML = hasFilters || hasSearch
+    list.empty(hasFilters || hasSearch
       ? emptyStateHTML({ icon: 'filter_alt_off', title: 'No cards match', body: `Nothing in your collection matches ${hasFilters && hasSearch ? 'these filters and search' : hasFilters ? 'these filters' : 'this search'}.`, action: { scope: 'collection', label: clearLabel(hasFilters, hasSearch) } })
-      : emptyStateHTML({ icon: 'inventory_2', title: 'No cards yet', body: 'Add your first card with the + button.' })
+      : emptyStateHTML({ icon: 'inventory_2', title: 'No cards yet', body: 'Add your first card with the + button.' }))
     return
   }
   // Money sorts keep their high-to-low order and show the amount on each row
   const rowMoney = sortBy === 'value' || sortBy === 'gain' ? 'value' : sortBy === 'paid' ? 'paid' : null
-  const showValue = !!rowMoney
+  const heading = (key, n) => `<div class="year-group-header"><span class="year-group-key">${key}</span><span class="year-count">${n} card${n !== 1 ? 's' : ''}</span></div>`
 
-  const groupKeys = Array.from(groups.keys())
-  let currentGroupIdx = 0
-
-  // 4. Virtualized rendering — load groups on demand as user scrolls
-  function renderNextGroup() {
-    if (currentGroupIdx >= groupKeys.length) return
-
-    const key = groupKeys[currentGroupIdx]
-    const groupCards = groups.get(key)
-    const fragment = document.createDocumentFragment()
-
-    const header = document.createElement('div')
-    header.className = 'year-group-header'
-    header.innerHTML = `<span class="year-group-key">${key}</span><span class="year-count">${groupCards.length} card${groupCards.length !== 1 ? 's' : ''}</span>`
-    fragment.appendChild(header)
-
-    if (sortBy !== 'year' && !showValue) {
-      // Sub-group by year within each primary group (value sorts keep their
-      // high-to-low order instead)
-      const yearGroups = new Map()
-      groupCards.forEach(c => {
-        const yr = c.Year?.toString() || 'Unknown'
-        if (!yearGroups.has(yr)) yearGroups.set(yr, [])
-        yearGroups.get(yr).push(c)
+  list.show([...groups].map(([key, cards]) => {
+    const group = { key, head: heading(key, cards.length), cards }
+    // Sport and Set are split by year inside each group; money sorts keep
+    // their high-to-low order instead
+    if (sortBy !== 'year' && !rowMoney) {
+      const years = new Map()
+      cards.forEach(c => {
+        const year = c.Year?.toString() || 'Unknown'
+        if (!years.has(year)) years.set(year, [])
+        years.get(year).push(c)
       })
-      const showSubs = yearGroups.size > 1
-      yearGroups.forEach((yearCards, yr) => {
-        if (showSubs) {
-          const subHeader = document.createElement('div')
-          subHeader.className = 'year-sub-header'
-          subHeader.textContent = yr
-          fragment.appendChild(subHeader)
-        }
-        const listDiv = document.createElement('div')
-        listDiv.className = 'collection-card-list'
-        yearCards.forEach(card => {
-          const wrapper = document.createElement('div')
-          wrapper.innerHTML = buildCollectionRow(card)
-          listDiv.appendChild(wrapper.firstElementChild)
-        })
-        fragment.appendChild(listDiv)
-      })
-    } else {
-      const listDiv = document.createElement('div')
-      listDiv.className = 'collection-card-list'
-      groupCards.forEach(card => {
-        const wrapper = document.createElement('div')
-        wrapper.innerHTML = buildCollectionRow(card, rowMoney)
-        listDiv.appendChild(wrapper.firstElementChild)
-      })
-      fragment.appendChild(listDiv)
+      if (years.size > 1) group.subs = [...years].map(([year, cards]) => ({ key: year, head: `<div class="year-sub-header">${year}</div>`, cards }))
     }
-
-    const oldSentinel = document.getElementById('collection-sentinel')
-    if (oldSentinel) oldSentinel.remove()
-
-    container.appendChild(fragment)
-    currentGroupIdx++
-
-    if (currentGroupIdx < groupKeys.length) createSentinel()
-  }
-
-  function createSentinel() {
-    const sentinel = document.createElement('div')
-    sentinel.id = 'collection-sentinel'
-    sentinel.style.cssText = 'height: 100px; width: 100%;'
-    container.appendChild(sentinel)
-
-    const observer = new IntersectionObserver((entries) => {
-      if (entries[0].isIntersecting) {
-        observer.disconnect()
-        renderNextGroup()
-      }
-    }, {
-      root: document.getElementById('collectionScrollBody'),
-      rootMargin: '800px',
-    })
-
-    observer.observe(sentinel)
-  }
-
-  if (preserveScroll && savedScroll > 0) {
-    // Render all groups synchronously so content is tall enough for scroll restore
-    while (currentGroupIdx < groupKeys.length) renderNextGroup()
-    requestAnimationFrame(() => { if (scrollEl) scrollEl.scrollTop = savedScroll })
-  } else {
-    renderNextGroup()
-  }
+    return group
+  }), { reset: !keepPlace, extra: c => `${rowMoney || ''}|${state.playerName(c)}` })
 }
 
 const VALUE_BANDS = [[1000, '$1,000+'], [250, '$250 – $999'], [100, '$100 – $249'], [25, '$25 – $99'], [-Infinity, 'Under $25']]
@@ -241,8 +168,7 @@ function soldLine(c) {
 
 function buildCollectionRow(c, rowMoney = null) {
   const owned       = isOwned(c)
-  const player      = state.ALL_PLAYERS.find(p => p.id === c.Player)
-  const playerName  = player ? (player.Player || player.id) : (c.Player || '')
+  const playerName  = state.playerName(c)
   const co          = c['Grading Company'] || '', gr = c.Grade || ''
   const isRC        = c.RC       === true || c.RC       === 'true'
   const isAuto      = c.Auto     === true || c.Auto     === 'true'
@@ -256,7 +182,7 @@ function buildCollectionRow(c, rowMoney = null) {
   const soldBadge     = soldBadgeHTML(c)
   const hasBadges     = soldBadge || gradeBadge || rcBadge || autoBadge || memBadge || numberedBadge
 
-  return `<div class="card-item ${!owned ? 'not-owned' : ''} ${isSold(c) ? 'is-sold' : ''} ${c.id === state.currentCardId ? 'tp-selected' : ''}" data-card-id="${escapeAttr(c.id)}">
+  return `<div class="card-item ${!owned ? 'not-owned' : ''} ${isSold(c) ? 'is-sold' : ''}" data-card-id="${escapeAttr(c.id)}">
     <img class="card-thumb" src="${getCleanImg(c['App Image'])}" alt="" loading="lazy" decoding="async" ${imgPh(c)}>
     <div class="card-info">
       <div class="card-info-row1">${c.Set || ''} #${c.Number || 'N/A'}</div>

@@ -86,17 +86,38 @@ const _handlers = {}
 export function on(event, fn)    { (_handlers[event] = _handlers[event] || []).push(fn) }
 export function emit(event, ...args) { (_handlers[event] || []).forEach(fn => fn(...args)) }
 
+// ── Lookups ────────────────────────────────────────────────────────────────
+let _players = new Map()
+export const playerById = id => _players.get(id)
+export function playerName(card) {
+  const p = _players.get(card.Player)
+  return p ? (p.Player || p.id) : (card.Player || '')
+}
+
 // ── Firestore subscriptions ────────────────────────────────────────────────
+// Only documents that changed become new objects. Unchanged cards stay the very
+// same object, which is how list.js knows it can leave their rows alone, so
+// never edit a card or player in place.
+function _rows(snap, old) {
+  const kept = new Map(old.map(d => [d.id, d]))
+  snap.docChanges().forEach(ch => kept.delete(ch.doc.id))
+  return snap.docs.map(d => kept.get(d.id) || { id: d.id, ...d.data() })
+}
+const _changed = (snap, loaded) => !loaded || snap.docChanges().length > 0
+
 export function subscribeFirestore() {
   onSnapshot(collection(db, 'Players'), snap => {
-    ALL_PLAYERS = snap.docs.map(d => ({ id: d.id, ...d.data() }))
+    if (!_changed(snap, playersLoaded)) return
+    ALL_PLAYERS = _rows(snap, ALL_PLAYERS)
+    _players = new Map(ALL_PLAYERS.map(p => [p.id, p]))
     playersLoaded = true
     emit('players:updated')
     _checkReady()
   })
 
   onSnapshot(collection(db, 'Cards'), snap => {
-    ALL_CARDS = snap.docs.map(d => ({ id: d.id, ...d.data() }))
+    if (!_changed(snap, cardsLoaded)) return
+    ALL_CARDS = _rows(snap, ALL_CARDS)
     cardsLoaded = true
     emit('cards:updated')
     _checkReady()

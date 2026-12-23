@@ -1,45 +1,57 @@
 import * as state from '../state.js'
-import { getCleanImg, isOwned, isWanted, isSold, soldBadgeHTML, matchesSearch, escapeAttr, imgPh, emptyStateHTML, clearLabel } from '../utils.js'
+import { getCleanImg, isOwned, isWanted, isSold, soldBadgeHTML, matchesSearch, compareText, compareNumber, escapeAttr, imgPh, emptyStateHTML, clearLabel } from '../utils.js'
 import { go } from '../router.js'
 import { handleCardTap } from '../components/card-detail.js'
+import { createGrid, createCardList } from '../list.js'
+
+const list = createCardList('cardList', 'detailScrollBody', {
+  gridClass: 'collection-card-list', rowHeight: 100, build: buildCardRow,
+})
+const showTiles = createGrid('playerGrid', buildTile, (el, p) => el.classList.toggle('tile-selected', p.id === state.selectedPlayer?.id))
 
 export function renderGallery() {
+  const owned = new Map()
+  state.ALL_CARDS.forEach(c => { if (isOwned(c)) owned.set(c.Player, (owned.get(c.Player) || 0) + 1) })
+  const count = p => owned.get(p.id) || 0
+  showTiles([...state.ALL_PLAYERS]
+    .sort((a, b) => count(b) - count(a) || compareText(a.id, b.id))
+    .map(p => ({ item: p, extra: String(count(p)) })))
+}
+
+function buildTile(p, owned) {
+  return `<div class="player-tile" data-player-id="${escapeAttr(p.id)}">
+    <img class="tile-img" src="${getCleanImg(p['Main Image'])}" alt="${escapeAttr(p.Player || p.id)}" decoding="async">
+    <button class="tile-edit-btn" data-edit-player="${escapeAttr(p.id)}" aria-label="Edit player">
+      <span class="material-symbols-outlined">edit</span>
+    </button>
+    <div class="tile-text-bar">
+      <div class="tile-title">${p.Player || p.id}</div>
+      <div class="tile-subtitle">${owned} owned</div>
+    </div>
+  </div>`
+}
+
+// Tap opens a player; hold, right-click or the pencil edits them
+export function initGallery() {
   const grid = document.getElementById('playerGrid')
-  if (!grid) return
+  const idOf = e => e.target.closest('[data-player-id]')?.dataset.playerId
+  const edit = id => window._openPlayerEditMenu?.(id)
+  let timer = null
+  const cancel = () => { clearTimeout(timer); timer = null }
 
-  const sorted = [...state.ALL_PLAYERS].sort((a, b) => {
-    const oa = state.ALL_CARDS.filter(c => c.Player === a.id && isOwned(c)).length
-    const ob = state.ALL_CARDS.filter(c => c.Player === b.id && isOwned(c)).length
-    return (ob - oa) || a.id.localeCompare(b.id)
+  grid.addEventListener('click', e => {
+    const id = idOf(e)
+    if (!id) return
+    if (e.target.closest('.tile-edit-btn')) edit(id)
+    else openDetail(id)
   })
-
-  grid.innerHTML = sorted.map(p => {
-    const pC = state.ALL_CARDS.filter(c => c.Player === p.id)
-    return `
-      <div class="player-tile ${p.id === state.selectedPlayer?.id ? 'tile-selected' : ''}" data-player-id="${escapeAttr(p.id)}">
-        <img class="tile-img" src="${getCleanImg(p['Main Image'])}" alt="${escapeAttr(p.Player || p.id)}">
-        <button class="tile-edit-btn" data-edit-player="${escapeAttr(p.id)}" aria-label="Edit player">
-          <span class="material-symbols-outlined">edit</span>
-        </button>
-        <div class="tile-text-bar">
-          <div class="tile-title">${p.Player || p.id}</div>
-          <div class="tile-subtitle">${pC.filter(c => isOwned(c)).length} owned</div>
-        </div>
-      </div>`
-  }).join('')
-
-  // Attach click + long-press on tiles
-  grid.querySelectorAll('.player-tile').forEach(tile => {
-    tile.addEventListener('click', () => openDetail(tile.dataset.playerId))
-    tile.querySelector('.tile-edit-btn')?.addEventListener('click', e => { e.stopPropagation(); window._openPlayerEditMenu?.(tile.dataset.playerId) })
-    tile.addEventListener('contextmenu', e => { e.preventDefault(); window._openPlayerEditMenu?.(tile.dataset.playerId) })
-    let pressTimer = null
-    tile.addEventListener('touchstart', () => {
-      pressTimer = setTimeout(() => { pressTimer = null; window._openPlayerEditMenu?.(tile.dataset.playerId) }, 500)
-    }, { passive: true })
-    tile.addEventListener('touchend',   () => { clearTimeout(pressTimer); pressTimer = null })
-    tile.addEventListener('touchmove',  () => { clearTimeout(pressTimer); pressTimer = null })
-  })
+  grid.addEventListener('contextmenu', e => { const id = idOf(e); if (id) { e.preventDefault(); edit(id) } })
+  grid.addEventListener('touchstart', e => {
+    const id = idOf(e)
+    cancel()
+    if (id) timer = setTimeout(() => edit(id), 500)
+  }, { passive: true })
+  ;['touchend', 'touchmove', 'touchcancel'].forEach(t => grid.addEventListener(t, cancel, { passive: true }))
 }
 
 // ── Player detail ───────────────────────────────────────────────────────────
@@ -56,16 +68,15 @@ export function showPlayer(player, { fresh = true } = {}) {
   if (!player) return
 
   paintPlayerHeader(player)
-  if (fresh || _shownId !== player.id) {
+  const reset = fresh || _shownId !== player.id
+  if (reset) {
     state.setCardSearchQuery('')
     document.getElementById('cardSearchInput').value = ''
     document.getElementById('cardSearchClear')?.classList.remove('visible')
-    const body = document.getElementById('detailScrollBody')
-    body.scrollTop = 0
-    body.classList.remove('bar-hidden')
+    document.getElementById('detailScrollBody').classList.remove('bar-hidden')
   }
   _shownId = player.id
-  renderDetail(player)
+  renderDetail(player, { keepPlace: !reset })
   // The gallery narrows into a sidebar on the widest screens, so the selected
   // tile can land offscreen; bring it back into view
   requestAnimationFrame(_revealSelectedTile)
@@ -97,19 +108,19 @@ function _revealSelectedTile() {
   body.scrollTop = Math.max(0, target)
 }
 
-export function renderDetail(player) {
+/** `keepPlace`: the cards changed, not what's being shown */
+export function renderDetail(player, { keepPlace = false } = {}) {
   if (!player) return
   const allPlayerCards = state.ALL_CARDS.filter(c => c.Player === player.id)
   const ownedCards   = allPlayerCards.filter(c => isOwned(c))
   const gradedCards  = allPlayerCards.filter(c => c['Grading Company'] && c['Grading Company'] !== 'Raw')
 
-  let cards = state.ALL_CARDS.filter(c => c.Player === player.id)
-    .sort((a, b) => {
+  let cards = [...allPlayerCards].sort((a, b) => {
       const yA = a.Year?.toString() || '', yB = b.Year?.toString() || ''
-      if (yA !== yB) return yA.localeCompare(yB)
+      if (yA !== yB) return compareText(yA, yB)
       const sA = (a.Set || '').toLowerCase(), sB = (b.Set || '').toLowerCase()
-      if (sA !== sB) return sA.localeCompare(sB)
-      return String(a.Number ?? '').localeCompare(String(b.Number ?? ''), undefined, { numeric: true })
+      if (sA !== sB) return compareText(sA, sB)
+      return compareNumber(a.Number, b.Number)
     })
 
   if (state.cardSearchQuery) {
@@ -141,28 +152,22 @@ export function renderDetail(player) {
   if (pu) pu.textContent = allPlayerCards.filter(isWanted).length
   if (pg) pg.textContent = gradedCards.length
 
-  let html = ``
-
-  groups.forEach((groupCards, yearKey) => {
-    const rawYears   = [...new Set(groupCards.map(c => (c.Year || '').toString()))].sort()
-    const displayYear = rawYears.length === 1 ? rawYears[0] : rawYears.join(' · ')
-    html += `<div class="year-group-header">${displayYear}<span class="year-count">${groupCards.filter(c => isOwned(c)).length} owned</span></div><div class="collection-card-list">`
-    groupCards.forEach(c => { html += buildCardRow(c, 'player') })
-    html += '</div>'
-  })
-
-  if (!html) {
+  if (!cards.length) {
     const hasFilters = state.showGradedOnly || state.showWishlistOnly || state.showFavoriteOnly ||
       state.detailFilterRC || state.detailFilterAuto || state.detailFilterMem || state.detailFilterNumbered
     const hasSearch = !!state.cardSearchQuery
-    html = hasFilters || hasSearch
+    list.empty(hasFilters || hasSearch
       ? emptyStateHTML({ icon: 'filter_alt_off', title: 'No cards match', body: `None of ${escapeAttr(player.Player || player.id)}'s cards match ${hasFilters && hasSearch ? 'these filters and search' : hasFilters ? 'these filters' : 'this search'}.`, action: { scope: 'detail', label: clearLabel(hasFilters, hasSearch) } })
-      : emptyStateHTML({ icon: 'style', title: 'No cards yet', body: 'Add a card for this player with the + button.' })
+      : emptyStateHTML({ icon: 'style', title: 'No cards yet', body: 'Add a card for this player with the + button.' }))
+    return
   }
-  document.getElementById('cardList').innerHTML = html
+  list.show([...groups].map(([year, cards]) => ({
+    key: year, cards,
+    head: `<div class="year-group-header">${year}<span class="year-count">${cards.filter(isOwned).length} owned</span></div>`,
+  })), { reset: !keepPlace })
 }
 
-export function buildCardRow(c, ctx) {
+function buildCardRow(c) {
   const owned     = isOwned(c)
   const co        = c['Grading Company'] || '', gr = c.Grade || ''
   const isRC       = c.RC       === true || c.RC       === 'true'
@@ -178,8 +183,8 @@ export function buildCardRow(c, ctx) {
   const soldBadge     = soldBadgeHTML(c)
   const hasBadges     = soldBadge || gradeBadge || rcBadge || autoBadge || memBadge || numberedBadge
 
-  return `<div class="card-item ${!owned ? 'not-owned' : ''} ${isSold(c) ? 'is-sold' : ''} ${c.id === state.currentCardId ? 'tp-selected' : ''}" data-card-id="${escapeAttr(c.id)}">
-    <img class="card-thumb" src="${getCleanImg(c['App Image'])}" alt="" ${imgPh(c)}>
+  return `<div class="card-item ${!owned ? 'not-owned' : ''} ${isSold(c) ? 'is-sold' : ''}" data-card-id="${escapeAttr(c.id)}">
+    <img class="card-thumb" src="${getCleanImg(c['App Image'])}" alt="" loading="lazy" decoding="async" ${imgPh(c)}>
     <div class="card-info">
       <div class="card-info-row1">${c.Year} ${c.Set || ''}</div>
       <div class="card-info-row2">#${c.Number || 'N/A'}</div>

@@ -6,7 +6,7 @@ import * as state from './state.js'
 import { initRouter, route, go, closeLayer, closeTopOverlay, registerOverlay } from './router.js'
 import { paintRoute, initPageSwipe, switchPage } from './layout.js'
 import { attachFormDismissGesture, initCardPaneGestures, initHideOnScroll, initFastScroll, initCardLongPress, closeAllForms } from './gestures.js'
-import { renderGallery, showPlayer, paintPlayerHeader, renderDetail, initCardListDelegation } from './pages/players.js'
+import { renderGallery, initGallery, showPlayer, paintPlayerHeader, renderDetail, initCardListDelegation } from './pages/players.js'
 import { renderCollectionView } from './pages/collection.js'
 import { renderGradedView } from './pages/graded.js'
 import { renderStats } from './pages/stats.js'
@@ -122,6 +122,7 @@ function startApp() {
   initFastScroll(document.getElementById('detailScrollBody'),     document.getElementById('detailFastScroll'))
   initFastScroll(document.getElementById('collectionScrollBody'), document.getElementById('collFastScroll'))
   initCardListDelegation()
+  initGallery()
   initCardLongPress()
   initHideOnScroll()
   initPageSwipe()
@@ -249,8 +250,8 @@ function _renderPage(tab, { entering = false } = {}) {
   if (tab === 'stats') renderStats({ animate: entering })
   if (!_stale[tab]) return
   _stale[tab] = false
-  if (tab === 'collection') renderCollectionView({ preserveScroll: true })
-  if (tab === 'graded')     renderGradedView()
+  if (tab === 'collection') renderCollectionView({ keepPlace: true })
+  if (tab === 'graded')     renderGradedView({ keepPlace: true })
 }
 
 function _onDataChanged() {
@@ -265,7 +266,7 @@ function _onDataChanged() {
     const fresh = state.ALL_PLAYERS.find(p => p.id === _shown.player)
     state.setSelectedPlayer(fresh)
     paintPlayerHeader(fresh)
-    renderDetail(fresh)
+    renderDetail(fresh, { keepPlace: true })
   }
   if (wasCard && _shown.card === wasCard) refreshCurrentCardPanel()
   _renderPage(_shown.tab)
