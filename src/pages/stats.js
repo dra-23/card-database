@@ -1,5 +1,5 @@
 import * as state from '../state.js'
-import { isOwned, isSold, isWanted, getCleanImg, escapeAttr } from '../utils.js'
+import { isOwned, isSold, isWanted, photo, escapeAttr } from '../utils.js'
 import { auth, db, doc, writeBatch } from '../firebase.js'
 import { spendableCalls, onUsageChange } from '../components/cardsight-usage.js'
 import { switchPage } from '../layout.js'
@@ -82,7 +82,7 @@ function compute() {
   })
   const players = Object.entries(playerMap).map(([id, v]) => {
     const p = state.ALL_PLAYERS.find(pl => pl.id === id)
-    return { id, name: p?.Player || id, img: getCleanImg(p?.['Main Image']), ...v }
+    return { id, name: p?.Player || id, img: photo(p?.['Main Image']), ...v }
   })
 
   // Season strings like "1998-99" count toward their starting year
@@ -132,7 +132,7 @@ function compute() {
         id: c.id,
         title: [c.Year, c.Set].filter(Boolean).join(' ') + (c.Number ? ` #${c.Number}` : ''),
         player: p?.Player || c.Player || '',
-        img: c.PSAImage || getCleanImg(c['App Image']),
+        img: photo(c.PSAImage || c['App Image']),
         value: savedMarketValue(c),
         grade: isGraded(c) ? `${c['Grading Company']} ${c.Grade || ''}`.trim() : '',
       }
@@ -158,7 +158,7 @@ function compute() {
           id: c.id,
           title: [c.Year, c.Set].filter(Boolean).join(' ') + (c.Number ? ` #${c.Number}` : ''),
           player: p?.Player || c.Player || '',
-          img: c.PSAImage || getCleanImg(c['App Image']),
+          img: photo(c.PSAImage || c['App Image']),
           price: isNaN(sp) ? null : sp,
           profit: !isNaN(sp) && pd > 0 ? sp - pd : null,
           date: dt && !isNaN(dt) ? dt.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }) : '',

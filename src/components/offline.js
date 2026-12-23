@@ -1,0 +1,24 @@
+// A short note when the connection goes (or was never there) and when it's back.
+// Everything already on the phone keeps working; saves are sent later.
+let _hide = null
+
+function note(icon, text) {
+  let el = document.getElementById('offline-note')
+  if (!el) {
+    el = document.createElement('div')
+    el.id = 'offline-note'
+    el.setAttribute('role', 'status')
+    document.body.appendChild(el)
+  }
+  el.innerHTML = `<span class="material-symbols-outlined">${icon}</span>${text}`
+  requestAnimationFrame(() => el.classList.add('show'))
+  clearTimeout(_hide)
+  _hide = setTimeout(() => el.classList.remove('show'), 5000)
+}
+
+export function initOffline() {
+  const offline = () => note('cloud_off', 'Offline. Changes are saved here and sent later.')
+  addEventListener('offline', offline)
+  addEventListener('online', () => note('cloud_done', 'Back online'))
+  if (!navigator.onLine) offline()
+}

@@ -1,6 +1,6 @@
-import { db, doc, setDoc, ref, uploadBytes, getDownloadURL, storage } from '../firebase.js'
+import { db, doc, setDoc } from '../firebase.js'
 import * as state from '../state.js'
-import { getCleanImg, isOwned, isSold, escapeAttr, vibrate, imgPh, registryUrl as certUrl, labelTierName, popAge } from '../utils.js'
+import { photo, isOwned, isSold, escapeAttr, vibrate, imgPh, registryUrl as certUrl, labelTierName, popAge } from '../utils.js'
 import { markCardSold, unmarkCardSold } from './sold-prompt.js'
 import { promptPrice } from './price-prompt.js'
 import { promptNotes } from './notes-prompt.js'
@@ -170,7 +170,7 @@ export function buildCardDetailHTML(card, ctx) {
         const cb5 = cNum ? `<span class="badge-numbered">#'d</span>`  : ''
         const cBadges = cb1 + cb2 + cb3 + cb4 + cb5
         return `<div class="card-item ${isOwned(c) ? '' : 'not-owned'} set-preview-row" data-set-card-id="${escapeAttr(c.id)}">
-          <img class="card-thumb" src="${getCleanImg(c['App Image'])}" alt="" loading="lazy" ${imgPh(c)}>
+          <img class="card-thumb" src="${photo(c['App Image'])}" alt="" loading="lazy" ${imgPh(c)}>
           <div class="card-info">
             <div class="card-info-row1">${c.Set || ''} #${c.Number || 'N/A'}</div>
             <div class="card-info-row2">${pName}</div>
@@ -185,15 +185,15 @@ export function buildCardDetailHTML(card, ctx) {
   const yearSetNum  = [card.Year, card.Set].filter(Boolean).join(' ') + (card.Number ? ` #${card.Number}` : '')
 
   // Ambient glow: a blurred copy of the card image, so it takes the card's colors
-  const glowImg = hasPSAImages ? (card.PSAImage || card.PSAImageBack) : getCleanImg(card['App Image'])
+  const glowImg = hasPSAImages ? photo(card.PSAImage || card.PSAImageBack) : photo(card['App Image'])
 
   const heroSection = hasPSAImages ? `
     <div class="cd2-hero-imgs">
-      ${card.PSAImage     ? `<div class="cd2-hero-img-wrap cd2-hero-img-wrap-half"><img class="cd2-hero-img cd2-psa-main-img" src="${card.PSAImage}" alt="front"></div>` : ''}
-      ${card.PSAImageBack ? `<div class="cd2-hero-img-wrap cd2-hero-img-wrap-half"><img class="cd2-hero-img cd2-psa-main-img" src="${card.PSAImageBack}" alt="back"></div>` : ''}
+      ${card.PSAImage     ? `<div class="cd2-hero-img-wrap cd2-hero-img-wrap-half"><img class="cd2-hero-img cd2-psa-main-img" src="${photo(card.PSAImage, 'large')}" alt="front"></div>` : ''}
+      ${card.PSAImageBack ? `<div class="cd2-hero-img-wrap cd2-hero-img-wrap-half"><img class="cd2-hero-img cd2-psa-main-img" src="${photo(card.PSAImageBack, 'large')}" alt="back"></div>` : ''}
     </div>` : `
     <div class="cd2-hero-img-wrap">
-      <img class="cd2-hero-img cd2-single-img" src="${getCleanImg(card['App Image'])}" alt="${escapeAttr(card.Set)}" ${imgPh(card)}>
+      <img class="cd2-hero-img cd2-single-img" src="${photo(card['App Image'], 'large')}" alt="${escapeAttr(card.Set)}" ${imgPh(card)}>
       <button type="button" class="cd2-zoom-btn" data-zoom-single aria-label="Zoom card image">${ICON_ZOOM}</button>
     </div>`
 
@@ -277,7 +277,7 @@ export function buildCardDetailHTML(card, ctx) {
       </button>
     </div>`
 
-  const miniThumb = hasPSAImages ? (card.PSAImage || card.PSAImageBack) : getCleanImg(card['App Image'])
+  const miniThumb = hasPSAImages ? photo(card.PSAImage || card.PSAImageBack) : photo(card['App Image'])
   return `
     <div class="cd2-mini-wrap" aria-hidden="true">
       <div class="cd2-mini">

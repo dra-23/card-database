@@ -1,5 +1,5 @@
-import { db, doc, setDoc, addDoc, collection, deleteField, storage, ref, uploadBytes, getDownloadURL } from '../firebase.js'
-import { auth } from '../firebase.js'
+import { db, doc, setDoc, collection, deleteField } from '../firebase.js'
+import { savePhoto } from '../photos.js'
 import * as state from '../state.js'
 import { isOwned, getCleanImg, syncChoice, slabFields } from '../utils.js'
 import { openSheet, closeAllForms } from '../gestures.js'
@@ -401,12 +401,6 @@ export async function saveCard() {
   const idleLabel = document.getElementById('f_cardId').value ? 'Save changes' : 'Add card'
   if (saveBtn) { saveBtn.disabled = true; saveBtn.innerText = 'Saving…' }
 
-  // Safety net: always re-enable after 15s regardless
-  const safetyTimer = setTimeout(() => {
-    if (saveBtn) { saveBtn.disabled = false; saveBtn.innerText = idleLabel }
-    _saving = false
-  }, 15000)
-
   let errorMsg = null
   try {
     const id   = document.getElementById('f_cardId').value
@@ -416,14 +410,10 @@ export async function saveCard() {
     _pendingCardsightId = null
     const slab          = _pendingSlab
     _pendingSlab        = null
-    let imageUrl = id ? (state.ALL_CARDS.find(x => x.id === id)?.['App Image'] || '') : ''
-
-    if (file) {
-      if (auth.currentUser) await auth.currentUser.getIdToken(true)
-      const storageRef = ref(storage, `cards/${Date.now()}_${file.name}`)
-      const snapshot   = await uploadBytes(storageRef, file)
-      imageUrl         = await getDownloadURL(snapshot.ref)
-    }
+    // A new card's id is chosen here, so its photo can be tied to it now
+    const target = id ? doc(db, 'Cards', id) : doc(collection(db, 'Cards'))
+    // The photo uploads in the background and fills in 'App Image' when done
+    if (file) await savePhoto('Cards', target.id, 'App Image', 'cards', file)
 
     const playerId = document.getElementById('f_player').value
     const cardData = {
@@ -438,7 +428,7 @@ export async function saveCard() {
       Grade:            document.getElementById('f_grade').value,
       Price:            document.getElementById('f_price').value,
       'Card Information': document.getElementById('f_url').value,
-      'App Image':      imageUrl,
+      ...(id ? {} : { 'App Image': '' }),
       RC:       document.getElementById('f_rc').value       === 'true',
       Auto:     document.getElementById('f_auto').value     === 'true',
       Mem:      document.getElementById('f_mem').value      === 'true',
@@ -449,18 +439,14 @@ export async function saveCard() {
     }
     if (slab && !id && slab.company === cardData['Grading Company']) Object.assign(cardData, slab.fields)
 
-    // deleteField() is only valid in setDoc/updateDoc, not addDoc
     if (id) cardData.Patch = deleteField()
-
-    if (id) await setDoc(doc(db, 'Cards', id), cardData, { merge: true })
-    else    await addDoc(collection(db, 'Cards'), cardData)
+    await setDoc(target, cardData, { merge: true })
 
     closeAllForms()
   } catch (e) {
     console.error('saveCard error:', e)
     errorMsg = e?.code || e?.message || 'Save failed'
   } finally {
-    clearTimeout(safetyTimer)
     _saving = false
     if (saveBtn) { saveBtn.disabled = false; saveBtn.innerText = errorMsg ? `Couldn't save. Try again` : idleLabel }
   }

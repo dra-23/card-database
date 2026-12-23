@@ -1459,6 +1459,15 @@ button.cf2-photo { border: none; padding: 0; cursor: pointer; }
   background: transparent; color: #b6bef8; font: inherit; font-weight: 700; cursor: pointer;
 }
 .undo-bar-btn:hover { background: rgba(255,255,255,0.08); }
+#offline-note {
+  position: fixed; z-index: 1400; left: 50%; top: calc(10px + env(safe-area-inset-top)); width: max-content; max-width: calc(100vw - 32px);
+  display: flex; align-items: center; gap: 8px; padding: 9px 16px 9px 12px; border-radius: 20px;
+  background: #1b1c22; color: #fff; font-size: 14px; font-weight: 500; box-shadow: 0 4px 16px rgba(0,0,0,0.25); pointer-events: none;
+  opacity: 0; transform: translateX(-50%) translateY(-16px); transition: opacity 0.25s, transform 0.25s cubic-bezier(0.2,0,0,1);
+}
+#offline-note.show { opacity: 1; transform: translateX(-50%); }
+#offline-note .material-symbols-outlined { font-size: 20px; }
+[data-theme="dark"] #offline-note { background: #e6e7ee; color: #1b1c22; }
 [data-theme="dark"] .undo-bar { background: #e6e7ee; color: #1b1c22; }
 [data-theme="dark"] .undo-bar-btn { color: #3d4fd6; }
 [data-theme="dark"] .undo-bar-btn:hover { background: rgba(0,0,0,0.06); }

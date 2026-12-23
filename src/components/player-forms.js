@@ -1,6 +1,7 @@
-import { db, doc, setDoc, deleteDoc, storage, ref, uploadBytes, getDownloadURL } from '../firebase.js'
+import { db, doc, setDoc, deleteDoc } from '../firebase.js'
+import { savePhoto, dropPhoto } from '../photos.js'
 import * as state from '../state.js'
-import { getCleanImg, isOwned, syncChoice, sportChipsHTML, confirmDialog } from '../utils.js'
+import { getCleanImg, photo, isOwned, syncChoice, sportChipsHTML, confirmDialog } from '../utils.js'
 import { openSheet, closeSheet, closeAllForms } from '../gestures.js'
 import { route, go } from '../router.js'
 
@@ -42,12 +43,11 @@ export function handlePlayerFileSelect(input, previewId, placeholderId) {
   reader.readAsDataURL(file)
 }
 
-async function _uploadPlayerImg(inputId, folder) {
+// Uploads in the background (photos.js). Returns whether there was a photo.
+async function _savePlayerImg(inputId, playerId, field) {
   const file = document.getElementById(inputId)?.files[0]
-  if (!file) return null
-  const storageRef = ref(storage, `players/${folder}_${Date.now()}_${file.name}`)
-  const snapshot = await uploadBytes(storageRef, file)
-  return getDownloadURL(snapshot.ref)
+  if (file) await savePhoto('Players', playerId, field, 'players', file)
+  return !!file
 }
 
 export async function savePlayer() {
@@ -61,13 +61,9 @@ export async function savePlayer() {
   const btn = document.getElementById('btnSavePlayer')
   if (btn) { btn.disabled = true; btn.textContent = 'Adding…' }
   try {
-    const [mainUrl, bannerUrl] = await Promise.all([
-      _uploadPlayerImg('pf_mainFileInput', 'main'),
-      _uploadPlayerImg('pf_bannerFileInput', 'banner'),
-    ])
+    await _savePlayerImg('pf_mainFileInput', name, 'Main Image')
+    await _savePlayerImg('pf_bannerFileInput', name, 'Banner_Image')
     const data = { Player: name, Sport: document.getElementById('pf_sport').value }
-    if (mainUrl)   data['Main Image']   = mainUrl
-    if (bannerUrl) data['Banner_Image'] = bannerUrl
     await setDoc(doc(db, 'Players', name), data)
     closeAllForms()
   } catch (e) {
@@ -150,8 +146,8 @@ function _playerCardImages(playerId) {
   return state.ALL_CARDS
     .filter(c => c.Player === playerId)
     .sort((a, b) => Number(isOwned(b)) - Number(isOwned(a)))
-    .map(c => ({ url: c.PSAImage || getCleanImg(c['App Image']), label: [c.Year, c.Set].filter(Boolean).join(' ') + (c.Number ? ` #${c.Number}` : '') }))
-    .filter(x => x.url && !seen.has(x.url) && seen.add(x.url))
+    .map(c => ({ url: getCleanImg(c.PSAImage || c['App Image']), label: [c.Year, c.Set].filter(Boolean).join(' ') + (c.Number ? ` #${c.Number}` : '') }))
+    .filter(x => x.url.startsWith('http') && !seen.has(x.url) && seen.add(x.url))
 }
 
 function _openCardImagePicker(slot = 'main') {
@@ -178,7 +174,7 @@ function _openCardImagePicker(slot = 'main') {
     img.loading = 'lazy'
     img.alt = label
     img.onerror = () => tile.remove() // skip images that no longer load
-    img.src = url
+    img.src = photo(url)
     tile.appendChild(img)
     tile.addEventListener('click', () => {
       _choice[slot] = { url }
@@ -310,25 +306,13 @@ async function savePlayerEdit() {
   if (btn) { btn.disabled = true; btn.textContent = 'Saving…' }
 
   try {
-    const [mainUrl, bannerUrl] = await Promise.all([
-      _uploadPlayerImg('peMainFileInput', 'main'),
-      _uploadPlayerImg('peBannerFileInput', 'banner'),
-    ])
-
-    const p = state.ALL_PLAYERS.find(x => x.id === _editPlayerId)
-    // Upload > picked card image > removed > unchanged
-    const resolve = (slot, uploaded) => {
-      if (uploaded) return uploaded
-      const c = _choice[slot]
-      if (c?.url) return c.url
-      if (c?.remove) return ''
-      return p?.[SLOT[slot].field] || ''
-    }
-    const data = {
-      Player: newName,
-      Sport:  document.getElementById('pe_sport').value,
-      'Main Image':   resolve('main', mainUrl),
-      'Banner_Image': resolve('banner', bannerUrl),
+    const data = { Player: newName, Sport: document.getElementById('pe_sport').value }
+    for (const slot of ['main', 'banner']) {
+      // New photo > picked card image > removed > unchanged
+      const { input, field } = SLOT[slot]
+      if (await _savePlayerImg(input, _editPlayerId, field) || !_choice[slot]) continue
+      await dropPhoto('Players', _editPlayerId, field)
+      data[field] = _choice[slot].url || ''
     }
     await setDoc(doc(db, 'Players', _editPlayerId), data, { merge: true })
     closePlayerEdit()

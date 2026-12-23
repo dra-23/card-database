@@ -20,6 +20,8 @@ import { openLightbox, closeLightbox, isLightboxOpen, initLightbox } from './com
 import { openBadgePicker, closeBadgePicker, initBadgePicker } from './components/badge-picker.js'
 import { closeCardsightLink, initCardsightLink } from './components/cardsight-link.js'
 import { initCardsightUsage } from './components/cardsight-usage.js'
+import { initPhotos } from './photos.js'
+import { initOffline } from './components/offline.js'
 import { initImagePlaceholders, initChoiceChips, isOwned, isWanted } from './utils.js'
 
 // ── Apply theme before first paint ─────────────────────────────────────────
@@ -88,7 +90,8 @@ function startApp() {
   _appStarted = true
 
   // Firestore
-  state.subscribeFirestore()
+  initPhotos().then(state.subscribeFirestore)
+  initOffline()
   initCardsightUsage()
   state.on('players:updated', _onDataChanged)
   state.on('cards:updated', _onDataChanged)

@@ -1,8 +1,17 @@
+import { originalPhoto } from '../utils.js'
+
 let _srcs = []
 let _idx  = 0
 
 function _render() {
-  document.getElementById('imgLightboxImg').src = _srcs[_idx]
+  // What's on the phone first, then the full-size original once it has loaded
+  const img = document.getElementById('imgLightboxImg'), src = _srcs[_idx], original = originalPhoto(src)
+  img.src = src
+  if (original !== src) {
+    const full = new Image()
+    full.onload = () => { if (_srcs[_idx] === src) img.src = original }
+    full.src = original
+  }
   const prev    = document.getElementById('imgLightboxPrev')
   const next    = document.getElementById('imgLightboxNext')
   const counter = document.getElementById('imgLightboxCounter')

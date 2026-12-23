@@ -1,4 +1,5 @@
-import { db, doc, setDoc, storage, ref, uploadBytes, getDownloadURL } from '../firebase.js'
+import { db, doc, setDoc } from '../firebase.js'
+import { savePhoto, dropPhoto } from '../photos.js'
 import * as state from '../state.js'
 import { registryUrl, slabFields, subgradesText, labelTierName, getCleanImg, popAge } from '../utils.js'
 import { lookupPopulation } from '../services/population.js'
@@ -80,11 +81,6 @@ export function pickSlabPhoto(side) {
 export function removeSlabPhoto(side) {
   _photos[side] = null
   renderPhotos(state.ALL_CARDS.find(c => c.id === _cardId) || {})
-}
-
-async function uploadPhoto(file) {
-  const snap = await uploadBytes(ref(storage, `slabs/${Date.now()}_${file.name || 'slab.jpg'}`), file)
-  return getDownloadURL(snap.ref)
 }
 
 function setStatus(text, error = false) {
@@ -263,8 +259,8 @@ export async function savePSAData() {
     if (card && card['Grading Company'] !== companyVal) updates['Grading Company'] = companyVal
     if (_linkId && card && !card.CardsightId) updates.CardsightId = _linkId
     for (const [side, field] of [['front', 'PSAImage'], ['back', 'PSAImageBack']]) {
-      if (_photos[side] === null) updates[field] = null
-      else if (_photos[side] instanceof File) { btn.textContent = 'Uploading photo…'; updates[field] = await uploadPhoto(_photos[side]) }
+      if (_photos[side] === null) { updates[field] = null; await dropPhoto('Cards', _cardId, field) }
+      else if (_photos[side] instanceof File) await savePhoto('Cards', _cardId, field, 'slabs', _photos[side])
     }
 
     await setDoc(doc(db, 'Cards', _cardId), updates, { merge: true })
