@@ -42,10 +42,27 @@ async function open(width, height, hash = '', { offline = false, query = '' } = 
   return page
 }
 const wait = (page, ms = 500) => page.waitForTimeout(ms)
+// Slides and fades have finished, however slow the machine is
+const still = page => page.evaluate(async () => {
+  const frame = () => new Promise(r => requestAnimationFrame(r))
+  await frame(); await frame()
+  const moving = document.getAnimations().filter(a => a.effect?.getComputedTiming().endTime !== Infinity)
+  await Promise.race([Promise.allSettled(moving.map(a => a.finished)), new Promise(r => setTimeout(r, 5000))])
+  await frame()
+})
+// Asks again until the answer is right, for work that goes on in the
+// background. Gives back the last answer, so a check on it still fails.
+async function eventually(ask, right, ms = 10_000) {
+  for (const end = Date.now() + ms; ;) {
+    const answer = await ask()
+    if (right(answer) || Date.now() > end) return answer
+    await new Promise(r => setTimeout(r, 100))
+  }
+}
 const goTo = async (page, hash) => { await page.evaluate(h => { location.hash = h }, hash); await wait(page) }
 
 // Width of each part that is really on screen (0 = not showing), and the address
-const look = page => page.evaluate(() => {
+const look = async page => { await still(page); return page.evaluate(() => {
   const width = sel => {
     const e = document.querySelector(sel), cs = getComputedStyle(e), b = e.getBoundingClientRect()
     if (cs.visibility === 'hidden' || cs.display === 'none') return 0
@@ -59,7 +76,7 @@ const look = page => page.evaluate(() => {
     sheet: [...document.querySelectorAll('.open')].map(e => e.id).join(), scrim: width('#globalScrim') > 0,
     name: ['.cd2-player-name', '.cd2-subtitle'].map(s => document.querySelector('#card-panel ' + s)?.textContent).join(' '),
   }
-})
+}) }
 
 async function swipe(page, x1, y1, x2, y2) {
   const c = await page.context().newCDPSession(page)
@@ -211,36 +228,44 @@ async function offline() {
   const query = `?cards=60&img=http://localhost:${photos.address().port}`
   const page = await open(390, 844, '', { offline: true, query })
   await page.waitForFunction(() => navigator.serviceWorker.controller)
-  await page.goto(URL_ + query + '#/collection'); await page.waitForSelector('#collectionList .card-item'); await wait(page, 1500)
-  const thumb = await shownSize(page, '#collectionList .card-thumb')
+  await page.goto(URL_ + query + '#/collection'); await page.waitForSelector('#collectionList .card-item'); 
+  const size = () => shownSize(page, '#collectionList .card-thumb')
+  const thumb = await eventually(size, t => t?.[0] === 480)
   check('photos: lists use small copies', thumb?.[0] === 480, thumb)
 
-  const before = served
-  await page.context().setOffline(true); await new Promise(r => photos.close(r) || photos.closeAllConnections())
-  await page.reload(); await page.waitForSelector('#collectionList .card-item'); await wait(page, 800)
-  const cold = await shownSize(page, '#collectionList .card-thumb')
-  check('offline: the app and its photos still open', cold?.[0] === 480 && served === before, cold)
-  check('offline: says so', await page.isVisible('#offline-note.show'))
+  // Let the photos further down finish too, so none are missing once offline
+  const waiting = () => page.evaluate(() => [...document.querySelectorAll('#collectionList .card-thumb')].filter(i => i.src.includes('/_photo/') && !i.complete).length)
+  let before = -1
+  await eventually(async () => { const same = served === before; before = served; await wait(page, 400); return same && !await waiting() }, Boolean, 20_000)
+  // The note only shows for a few seconds, so look for it as it appears
+  await page.context().setOffline(true); check('offline: says so', await page.waitForSelector('#offline-note.show', { timeout: 5000 }).then(() => true, () => false))
+  await new Promise(r => photos.close(r) || photos.closeAllConnections())
+  await page.reload(); await page.waitForSelector('#collectionList .card-item')
+  const cold = await eventually(size, t => t?.[0] === 480)
+  check('offline: the app and its photos still open', cold?.[0] === 480 && served === before, { cold, served, before })
 
   // Add a card with a camera-sized photo, with no connection at all
   await page.evaluate(() => window._openCardForm(null, 'collection')); await wait(page, 300)
   await page.selectOption('#f_player', 'Player 11')
   await page.fill('#f_set', 'Offline Set'); await page.fill('#f_year', '1901')
   await page.setInputFiles('#f_fileInput', { name: 'IMG 1.bmp', mimeType: 'image/bmp', buffer: picture(3000, 2000) })
-  await page.tap('#btnSaveCard'); await wait(page, 1500)
-  let s = await look(page)
+  await page.tap('#btnSaveCard')
   const row = `#collectionList .card-item:has-text("Offline Set") .card-thumb`
-  const added = await page.locator(row).first().evaluate(i => ({ src: i.src.slice(0, 5), w: i.naturalWidth })).catch(e => e.message)
+  const added = await eventually(
+    () => page.locator(row).first().evaluate(i => ({ src: i.src.slice(0, 5), w: i.naturalWidth }), null, { timeout: 500 }).catch(e => e.message),
+    a => a.w > 0)
+  const s = await look(page)
   check('offline: a new card saves at once, with its photo', !s.sheet && added.src === 'blob:' && added.w === 1600, { s, added })
   const saved = () => page.evaluate(() => __data.Cards.filter(c => c.Set === 'Offline Set').map(c => c['App Image']))
   check('offline: added once, and without a temporary address', JSON.stringify(await saved()) === '[""]', await saved())
   check('offline: nothing uploaded yet', !await page.evaluate(() => window.__uploads))
 
-  await page.context().setOffline(false); await wait(page, 1200)
-  const up = await page.evaluate(() => window.__uploads)
+  await page.context().setOffline(false)
+  const up = await eventually(() => page.evaluate(() => window.__uploads), Boolean)
   check('back online: the photo uploads, shrunk', up?.length === 1 && up[0].type === 'image/jpeg' && up[0].size < 700_000 && /^cards\/\d+_IMG 1\.jpg$/.test(up[0].path) && /max-age=31536000/.test(up[0].meta.cacheControl), up)
-  check('back online: the card gets its address', /uploaded/.test((await saved())[0]), await saved())
-  const src = await page.evaluate(() => [...document.querySelectorAll('#collectionList .card-item')].find(e => /Offline Set/.test(e.textContent)).innerHTML)
+  const address = await eventually(saved, a => /uploaded/.test(a[0]))
+  check('back online: the card gets its address', address.length === 1 && /uploaded/.test(address[0]), address)
+  const src = await eventually(() => page.evaluate(() => [...document.querySelectorAll('#collectionList .card-item')].find(e => /Offline Set/.test(e.textContent)).innerHTML), h => !/blob:/.test(h))
   check('back online: the row stops using the temporary one', !/blob:/.test(src), src)
   return page
 }
@@ -250,13 +275,15 @@ async function interruptedUpload() {
   const page = await open(390, 844, '#/collection/c280', { query: '?slow=60000' })
   const choose = page.waitForEvent('filechooser')
   await page.evaluate(() => { window._openRowMenu('c280', document.querySelector('#collectionList .card-row-menu-btn')); document.getElementById('omChangeImage').click() })
-  await (await choose).setFiles({ name: 'a.bmp', mimeType: 'image/bmp', buffer: picture(300, 400) }); await wait(page, 500)
+  await (await choose).setFiles({ name: 'a.bmp', mimeType: 'image/bmp', buffer: picture(300, 400) })
   const src = () => page.evaluate(() => document.querySelector('.cd2-single-img').getAttribute('src'))
-  check('upload: the new photo shows right away', (await src()).startsWith('blob:'), await src())
-  await page.goto(URL_ + '#/collection/c280'); await page.waitForSelector('.cd2-single-img'); await wait(page, 1000)
-  const up = await page.evaluate(() => window.__uploads?.map(u => u.path))
+  const shown = await eventually(src, x => x.startsWith('blob:'))
+  check('upload: the new photo shows right away', shown.startsWith('blob:'), shown)
+  await page.goto(URL_ + '#/collection/c280'); await page.waitForSelector('.cd2-single-img')
+  const up = await eventually(() => page.evaluate(() => window.__uploads?.map(u => u.path)), Boolean)
+  const after = await eventually(src, x => /uploaded/.test(x))
   check('upload: finishes after a restart', up?.length === 1, up)
-  check('upload: and the card uses it', /uploaded/.test(await page.evaluate(() => __data.Cards.find(c => c.id === 'c280')['App Image'])) && /uploaded/.test(await src()), await src())
+  check('upload: and the card uses it', /uploaded/.test(await page.evaluate(() => __data.Cards.find(c => c.id === 'c280')['App Image'])) && /uploaded/.test(after), after)
   return page
 }
 
