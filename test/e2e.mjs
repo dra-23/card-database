@@ -4,6 +4,7 @@ import { createRequire } from 'node:module'
 import { execSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { mkdirSync } from 'node:fs'
+import { createServer } from 'node:http'
 import { preview } from 'vite'
 
 const require = createRequire(import.meta.url)
@@ -25,16 +26,17 @@ function check(name, ok, detail) {
   console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${ok ? '' : '  ' + JSON.stringify(detail)}`)
 }
 
-async function open(width, height, hash = '') {
-  const ctx = await browser.newContext({ viewport: { width, height }, hasTouch: true, serviceWorkers: 'block' })
+async function open(width, height, hash = '', { offline = false, query = '' } = {}) {
+  // `offline`: with the real service worker, whose requests can't be faked here
+  const ctx = await browser.newContext({ viewport: { width, height }, hasTouch: true, serviceWorkers: offline ? 'allow' : 'block' })
   // Nothing leaves the machine: card pictures are drawn here, the rest is refused
-  await ctx.route(u => u.origin !== new URL(URL_).origin, r => r.request().url().startsWith('http://img.test/')
+  if (!offline) await ctx.route(u => u.origin !== new URL(URL_).origin, r => r.request().url().startsWith('http://img.test/')
     ? r.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="250" height="350"><rect width="250" height="350" fill="#68a"/></svg>' })
     : r.abort())
   const page = await ctx.newPage()
   page.errors = []
   page.on('pageerror', e => page.errors.push(e.message))
-  await page.goto(URL_ + hash)
+  await page.goto(URL_ + query + hash)
   await page.waitForSelector('.player-tile:not(.skel-tile)', { state: 'attached' })
   await wait(page)
   return page
@@ -191,7 +193,74 @@ async function longLists() {
   return page
 }
 
-const tests = [phone, saving, fold, longLists, ...SIZES.map(z => Object.defineProperty(layout(z), 'name', { value: 'size ' + z.join('x') }))]
+// ── Photos ─────────────────────────────────────────────────────────────────
+// A plain 24-bit picture, `w` × `h`
+function picture(w, h) {
+  const row = Math.ceil(w * 3 / 4) * 4, b = Buffer.alloc(54 + row * h, 0x90)
+  b.fill(0, 0, 54); b.write('BM'); b.writeUInt32LE(b.length, 2); b.writeUInt32LE(54, 10); b.writeUInt32LE(40, 14)
+  b.writeInt32LE(w, 18); b.writeInt32LE(h, 22); b.writeUInt16LE(1, 26); b.writeUInt16LE(24, 28)
+  return b
+}
+const shownSize = (page, sel) => page.evaluate(s => { const i = document.querySelector(s); return i?.naturalWidth ? [i.naturalWidth, i.naturalHeight] : null }, sel)
+
+async function offline() {
+  const big = picture(1500, 2100)
+  let served = 0
+  const photos = createServer((q, r) => { served++; r.writeHead(200, { 'Content-Type': 'image/bmp', 'Access-Control-Allow-Origin': '*' }); r.end(big) })
+  await new Promise(r => photos.listen(0, r))
+  const query = `?cards=60&img=http://localhost:${photos.address().port}`
+  const page = await open(390, 844, '', { offline: true, query })
+  await page.waitForFunction(() => navigator.serviceWorker.controller)
+  await page.goto(URL_ + query + '#/collection'); await page.waitForSelector('#collectionList .card-item'); await wait(page, 1500)
+  const thumb = await shownSize(page, '#collectionList .card-thumb')
+  check('photos: lists use small copies', thumb?.[0] === 480, thumb)
+
+  const before = served
+  await page.context().setOffline(true); await new Promise(r => photos.close(r) || photos.closeAllConnections())
+  await page.reload(); await page.waitForSelector('#collectionList .card-item'); await wait(page, 800)
+  const cold = await shownSize(page, '#collectionList .card-thumb')
+  check('offline: the app and its photos still open', cold?.[0] === 480 && served === before, cold)
+  check('offline: says so', await page.isVisible('#offline-note.show'))
+
+  // Add a card with a camera-sized photo, with no connection at all
+  await page.evaluate(() => window._openCardForm(null, 'collection')); await wait(page, 300)
+  await page.selectOption('#f_player', 'Player 11')
+  await page.fill('#f_set', 'Offline Set'); await page.fill('#f_year', '1901')
+  await page.setInputFiles('#f_fileInput', { name: 'IMG 1.bmp', mimeType: 'image/bmp', buffer: picture(3000, 2000) })
+  await page.tap('#btnSaveCard'); await wait(page, 1500)
+  let s = await look(page)
+  const row = `#collectionList .card-item:has-text("Offline Set") .card-thumb`
+  const added = await page.locator(row).first().evaluate(i => ({ src: i.src.slice(0, 5), w: i.naturalWidth })).catch(e => e.message)
+  check('offline: a new card saves at once, with its photo', !s.sheet && added.src === 'blob:' && added.w === 1600, { s, added })
+  const saved = () => page.evaluate(() => __data.Cards.filter(c => c.Set === 'Offline Set').map(c => c['App Image']))
+  check('offline: added once, and without a temporary address', JSON.stringify(await saved()) === '[""]', await saved())
+  check('offline: nothing uploaded yet', !await page.evaluate(() => window.__uploads))
+
+  await page.context().setOffline(false); await wait(page, 1200)
+  const up = await page.evaluate(() => window.__uploads)
+  check('back online: the photo uploads, shrunk', up?.length === 1 && up[0].type === 'image/jpeg' && up[0].size < 700_000 && /^cards\/\d+_IMG 1\.jpg$/.test(up[0].path) && /max-age=31536000/.test(up[0].meta.cacheControl), up)
+  check('back online: the card gets its address', /uploaded/.test((await saved())[0]), await saved())
+  const src = await page.evaluate(() => [...document.querySelectorAll('#collectionList .card-item')].find(e => /Offline Set/.test(e.textContent)).innerHTML)
+  check('back online: the row stops using the temporary one', !/blob:/.test(src), src)
+  return page
+}
+
+// Closing the app halfway through an upload must not lose the photo
+async function interruptedUpload() {
+  const page = await open(390, 844, '#/collection/c280', { query: '?slow=60000' })
+  const choose = page.waitForEvent('filechooser')
+  await page.evaluate(() => { window._openRowMenu('c280', document.querySelector('#collectionList .card-row-menu-btn')); document.getElementById('omChangeImage').click() })
+  await (await choose).setFiles({ name: 'a.bmp', mimeType: 'image/bmp', buffer: picture(300, 400) }); await wait(page, 500)
+  const src = () => page.evaluate(() => document.querySelector('.cd2-single-img').getAttribute('src'))
+  check('upload: the new photo shows right away', (await src()).startsWith('blob:'), await src())
+  await page.goto(URL_ + '#/collection/c280'); await page.waitForSelector('.cd2-single-img'); await wait(page, 1000)
+  const up = await page.evaluate(() => window.__uploads?.map(u => u.path))
+  check('upload: finishes after a restart', up?.length === 1, up)
+  check('upload: and the card uses it', /uploaded/.test(await page.evaluate(() => __data.Cards.find(c => c.id === 'c280')['App Image'])) && /uploaded/.test(await src()), await src())
+  return page
+}
+
+const tests = [phone, saving, fold, longLists, offline, interruptedUpload, ...SIZES.map(z => Object.defineProperty(layout(z), 'name', { value: 'size ' + z.join('x') }))]
 await Promise.all([0, 1, 2, 3].map(async () => {
   for (let t; (t = tests.shift());) {
     try {

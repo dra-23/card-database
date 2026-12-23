@@ -99,6 +99,7 @@ export const SPORT_ICONS = {
 export function getCleanImg(url) {
   if (!url) return ''
   const u = url.trim()
+  if (u.startsWith('blob:')) return u // still uploading (photos.js)
   if (!u.startsWith('http')) return ''
 
   // Extract Google Drive file ID from any Drive URL format and use
@@ -112,6 +113,21 @@ export function getCleanImg(url) {
   if (driveId) return `https://lh3.googleusercontent.com/d/${driveId}`
 
   return u
+}
+
+/** Address to show a photo from: a reduced copy kept on the phone (see
+ *  public/photo-sw.js). 'small' for lists and tiles, 'large' for the card
+ *  itself. Falls back to the original while the service worker isn't running. */
+export function photo(url, size = 'small') {
+  const u = getCleanImg(url)
+  if (!u.startsWith('http') || !navigator.serviceWorker?.controller) return u
+  return `/_photo/${size}?u=${encodeURIComponent(u)}`
+}
+
+/** The full-size original behind a photo() address */
+export function originalPhoto(src) {
+  const u = new URL(src, location.href)
+  return u.pathname.startsWith('/_photo/') ? u.searchParams.get('u') : src
 }
 
 /** Normalize year strings for consistent sort order.
@@ -193,7 +209,10 @@ export function initImagePlaceholders() {
 
   document.addEventListener('error', e => {
     const img = e.target
-    if (!(img instanceof HTMLImageElement) || !img.matches(PH_IMG) || !img.isConnected) return
+    if (!(img instanceof HTMLImageElement)) return
+    // No reduced copy to be had: try the original before giving up
+    if (img.getAttribute('src')?.startsWith('/_photo/') && navigator.onLine) { img.src = originalPhoto(img.src); return }
+    if (!img.matches(PH_IMG) || !img.isConnected) return
     const ph = document.createElement('div')
     ph.className = `${img.className} img-ph`
     ph.setAttribute('role', 'img')
@@ -206,7 +225,15 @@ export function initImagePlaceholders() {
     text.textContent = img.dataset.ph || ''
     ph.append(mark, text)
     img.replaceWith(ph)
+    ph._img = img
   }, true)
+
+  // Pictures that couldn't load without a connection get another go
+  addEventListener('online', () => document.querySelectorAll('.img-ph').forEach(ph => {
+    if (!ph._img) return
+    ph.replaceWith(ph._img)
+    ph._img.src = ph._img.getAttribute('src')
+  }))
 }
 
 // ── Choice chips ───────────────────────────────────────────────────────────

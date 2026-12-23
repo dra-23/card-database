@@ -59,6 +59,8 @@ src/
   state.js             — Firestore subscriptions, global state
   cardsight.js         — Cardsight client: calls /api/cardsight (key held server-side)
   list.js              — createCardList() / createGrid(): draws the lists; only changed rows, only near the screen
+  photos.js            — savePhoto(): shrink, keep on the phone, upload in the background
+  writes.js            — settle(): saves don't wait for the network
   theme.js             — light/dark/system theme, localStorage persist
   gestures.js          — sheet drag-to-dismiss, card pane swipe, hide-on-scroll, long-press
   utils.js             — isOwned()/isSold()/isWanted(), matchesSearch(), getCleanImg(), escapeAttr(), confirmDialog()
@@ -81,6 +83,7 @@ src/
     price-prompt.js    — price entry prompt
     notes-prompt.js    — notes entry prompt
     sold-prompt.js     — Mark as Sold prompt + markCardSold()/unmarkCardSold()
+    offline.js         — "Offline" / "Back online" note
     undo-bar.js        — showUndo(message, onUndo) snackbar
     cardsight-link.js  — match a card to a Cardsight catalog entry
     cardsight-usage.js — monthly Cardsight call budget
@@ -90,6 +93,7 @@ src/
     population.js      — lookupPopulation(card): pop + pop higher from Cardsight
 
 test/                  — browser tests: e2e.mjs, firebase-fake.js, vite.config.js
+public/photo-sw.js     — part of the service worker: reduced photo copies, kept on the phone
 functions/index.js     — Cloud Run: `cardsight` (/api/cardsight/**); `psalookup` (/api/psa) is unused since PSA ended its free API
 ```
 
@@ -150,6 +154,13 @@ Collection, Graded and a player's cards are drawn by `createCardList()` in `src/
 - Rows far from the screen don't exist yet, so don't look up a card's row in the DOM to find out about the card.
 - Pass `keepPlace` to the page's render function when the data changed, and leave it out when the filter, search or sort did (back to the top).
 - Look players up with `state.playerById(id)` / `state.playerName(card)`, and sort with `compareText` / `compareNumber` from `utils.js`.
+
+### Photos
+- **Show** a photo with `photo(url)` (lists, tiles) or `photo(url, 'large')` (the card itself), from `utils.js`. It points at `/_photo/…`, which `public/photo-sw.js` answers with a reduced copy saved on the phone. `getCleanImg()` gives the original address; use it for saving, not for showing.
+- **Add** a photo with `savePhoto(col, id, field, folder, file)` from `photos.js`, never `uploadBytes` directly. It waits in IndexedDB until uploaded, then writes the address to the card. Until then `state` puts a `blob:` address in that field so it shows everywhere; `firebase.js` strips those from every save. When a photo is removed or swapped for a link, also call `dropPhoto()`.
+
+### Offline
+`setDoc` / `updateDoc` / `deleteDoc` from `src/firebase.js` go through `settle()`: they return at once when offline and after 3 seconds at most, with Firestore sending the write later. Don't import them from `firebase/firestore`, and don't use `addDoc` (choose the id with `doc(collection(db, 'Cards'))`, so a retry can't add the card twice).
 
 ### Search
 `matchesSearch(card, query, players)` in `utils.js`, used by Collection, Graded and player detail. AND-token matching: the query splits on spaces and every token must appear in the card's text: year, set, manufacturer, sport, team, player name and id, number (with or without `#`), parallel, serial, and grading company + grade. Player ids are the name at creation, so a renamed player is only found by name via the `players` lookup.

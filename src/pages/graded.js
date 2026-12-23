@@ -1,5 +1,5 @@
 import * as state from '../state.js'
-import { getCleanImg, isOwned, isSold, matchesSearch, compareText, compareNumber, escapeAttr, imgPh, emptyStateHTML } from '../utils.js'
+import { photo, isOwned, isSold, matchesSearch, compareText, compareNumber, escapeAttr, imgPh, emptyStateHTML } from '../utils.js'
 import { createCardList } from '../list.js'
 
 const list = createCardList('gradedList', 'gradedScrollBody', {
@@ -63,7 +63,7 @@ function buildGradedRow(c) {
   const gr          = c.Grade || ''
   const owned       = isOwned(c)
   const gradeLabel  = `${co} ${gr}`.trim()
-  const imgSrc      = getCleanImg(c.PSAImage || c['App Image'])
+  const imgSrc      = photo(c.PSAImage || c['App Image'])
 
   return `<div class="graded-tile ${!owned ? 'not-owned' : ''} ${isSold(c) ? 'is-sold' : ''}" data-card-id="${escapeAttr(c.id)}" data-co="${co}">
     <img class="graded-tile-img" src="${imgSrc}" alt="" decoding="async" ${imgPh(c)}>

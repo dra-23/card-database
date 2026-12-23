@@ -94,21 +94,59 @@ export function playerName(card) {
   return p ? (p.Player || p.id) : (card.Player || '')
 }
 
+// ── Photos still uploading ─────────────────────────────────────────────────
+// Until a new photo is uploaded, the card or player carries a blob: address in
+// that photo's field, so it shows everywhere like any other (photos.js).
+const _pending = new Map() // 'Cards/<id>' → { field: { url: blob address, saved: what Firestore has } }
+
+export const pendingPhoto = (col, id, field) => _pending.get(`${col}/${id}`)?.[field]?.url
+
+// `d` as saved → `d` with its waiting photos
+function _withPending(col, d) {
+  const fields = _pending.get(`${col}/${d.id}`)
+  if (!fields) return d
+  const out = { ...d }
+  for (const f in fields) { fields[f].saved = d[f]; out[f] = fields[f].url }
+  return out
+}
+
+/** `url` null: no longer waiting, back to what's saved */
+export function setPendingPhoto(col, id, field, url) {
+  const key = `${col}/${id}`, fields = _pending.get(key) || {}, was = fields[field]
+  const now = (col === 'Cards' ? ALL_CARDS : ALL_PLAYERS).find(d => d.id === id)
+  const saved = was ? was.saved : now?.[field]
+  if (url) fields[field] = { url, saved }
+  else delete fields[field]
+  if (Object.keys(fields).length) _pending.set(key, fields)
+  else _pending.delete(key)
+  if (was) setTimeout(() => URL.revokeObjectURL(was.url), 10_000)
+  if (!now) return
+  const next = { ...now, [field]: url || saved }
+  if (col === 'Cards') {
+    ALL_CARDS = ALL_CARDS.map(d => d === now ? next : d)
+    emit('cards:updated')
+  } else {
+    ALL_PLAYERS = ALL_PLAYERS.map(d => d === now ? next : d)
+    _players = new Map(ALL_PLAYERS.map(p => [p.id, p]))
+    emit('players:updated')
+  }
+}
+
 // ── Firestore subscriptions ────────────────────────────────────────────────
 // Only documents that changed become new objects. Unchanged cards stay the very
 // same object, which is how list.js knows it can leave their rows alone, so
 // never edit a card or player in place.
-function _rows(snap, old) {
+function _rows(snap, old, col) {
   const kept = new Map(old.map(d => [d.id, d]))
   snap.docChanges().forEach(ch => kept.delete(ch.doc.id))
-  return snap.docs.map(d => kept.get(d.id) || { id: d.id, ...d.data() })
+  return snap.docs.map(d => kept.get(d.id) || _withPending(col, { id: d.id, ...d.data() }))
 }
 const _changed = (snap, loaded) => !loaded || snap.docChanges().length > 0
 
 export function subscribeFirestore() {
   onSnapshot(collection(db, 'Players'), snap => {
     if (!_changed(snap, playersLoaded)) return
-    ALL_PLAYERS = _rows(snap, ALL_PLAYERS)
+    ALL_PLAYERS = _rows(snap, ALL_PLAYERS, 'Players')
     _players = new Map(ALL_PLAYERS.map(p => [p.id, p]))
     playersLoaded = true
     emit('players:updated')
@@ -117,7 +155,7 @@ export function subscribeFirestore() {
 
   onSnapshot(collection(db, 'Cards'), snap => {
     if (!_changed(snap, cardsLoaded)) return
-    ALL_CARDS = _rows(snap, ALL_CARDS)
+    ALL_CARDS = _rows(snap, ALL_CARDS, 'Cards')
     cardsLoaded = true
     emit('cards:updated')
     _checkReady()

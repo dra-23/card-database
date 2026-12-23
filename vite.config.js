@@ -23,6 +23,9 @@ export default defineConfig({
       // manifest is in public/manifest.json — don't generate one
       manifest: false,
       workbox: {
+        // Keeps reduced copies of card photos on the phone
+        importScripts: ['/photo-sw.js'],
+        globIgnores: ['photo-sw.js'],
         // Precache all build output
         globPatterns: ['**/*.{js,css,html,ico,png,svg,woff2}'],
         // Cache Google Fonts

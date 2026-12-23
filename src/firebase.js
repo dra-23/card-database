@@ -13,14 +13,15 @@ import {
   collection,
   onSnapshot,
   doc,
-  setDoc,
-  addDoc,
-  deleteDoc,
+  setDoc as _setDoc,
+  updateDoc as _updateDoc,
+  deleteDoc as _deleteDoc,
   deleteField,
   query,
   where,
   writeBatch,
 } from 'firebase/firestore'
+import { settle, savable } from './writes.js'
 import { getStorage, ref, uploadBytes, getDownloadURL } from 'firebase/storage'
 
 const firebaseConfig = {
@@ -55,4 +56,9 @@ export async function signOutUser() {
   await signOut(auth)
 }
 
-export { onAuthStateChanged, collection, onSnapshot, doc, setDoc, addDoc, deleteDoc, deleteField, query, where, writeBatch, ref, uploadBytes, getDownloadURL }
+// Writes don't wait for the network (writes.js)
+export const setDoc    = (ref, data, options) => settle(options ? _setDoc(ref, savable(data), options) : _setDoc(ref, savable(data)))
+export const updateDoc = (ref, data) => settle(_updateDoc(ref, savable(data)))
+export const deleteDoc = ref => settle(_deleteDoc(ref))
+
+export { onAuthStateChanged, collection, onSnapshot, doc, deleteField, query, where, writeBatch, ref, uploadBytes, getDownloadURL }

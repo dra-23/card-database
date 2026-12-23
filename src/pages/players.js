@@ -1,5 +1,5 @@
 import * as state from '../state.js'
-import { getCleanImg, isOwned, isWanted, isSold, soldBadgeHTML, matchesSearch, compareText, compareNumber, escapeAttr, imgPh, emptyStateHTML, clearLabel } from '../utils.js'
+import { photo, isOwned, isWanted, isSold, soldBadgeHTML, matchesSearch, compareText, compareNumber, escapeAttr, imgPh, emptyStateHTML, clearLabel } from '../utils.js'
 import { go } from '../router.js'
 import { handleCardTap } from '../components/card-detail.js'
 import { createGrid, createCardList } from '../list.js'
@@ -20,7 +20,7 @@ export function renderGallery() {
 
 function buildTile(p, owned) {
   return `<div class="player-tile" data-player-id="${escapeAttr(p.id)}">
-    <img class="tile-img" src="${getCleanImg(p['Main Image'])}" alt="${escapeAttr(p.Player || p.id)}" decoding="async">
+    <img class="tile-img" src="${photo(p['Main Image'])}" alt="${escapeAttr(p.Player || p.id)}" decoding="async">
     <button class="tile-edit-btn" data-edit-player="${escapeAttr(p.id)}" aria-label="Edit player">
       <span class="material-symbols-outlined">edit</span>
     </button>
@@ -86,7 +86,7 @@ export function paintPlayerHeader(player) {
   const name = player.Player || player.id
   document.getElementById('playerName').innerText = name
   document.getElementById('cardSearchInput').placeholder = `Search ${name} Cards...`
-  const banner = getCleanImg(player['Banner_Image']), thumb = getCleanImg(player['Main Image'])
+  const banner = photo(player['Banner_Image'], 'large'), thumb = photo(player['Main Image'])
   const set = (id, src) => { const el = document.getElementById(id); if (el.getAttribute('src') !== src) el.src = src }
   set('playerBanner', banner)
   set('playerThumb', thumb)
@@ -184,7 +184,7 @@ function buildCardRow(c) {
   const hasBadges     = soldBadge || gradeBadge || rcBadge || autoBadge || memBadge || numberedBadge
 
   return `<div class="card-item ${!owned ? 'not-owned' : ''} ${isSold(c) ? 'is-sold' : ''}" data-card-id="${escapeAttr(c.id)}">
-    <img class="card-thumb" src="${getCleanImg(c['App Image'])}" alt="" loading="lazy" decoding="async" ${imgPh(c)}>
+    <img class="card-thumb" src="${photo(c['App Image'])}" alt="" loading="lazy" decoding="async" ${imgPh(c)}>
     <div class="card-info">
       <div class="card-info-row1">${c.Year} ${c.Set || ''}</div>
       <div class="card-info-row2">#${c.Number || 'N/A'}</div>

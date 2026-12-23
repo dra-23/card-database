@@ -1,4 +1,5 @@
-import { db, doc, setDoc, deleteDoc, storage, ref, uploadBytes, getDownloadURL } from '../firebase.js'
+import { db, doc, setDoc, deleteDoc } from '../firebase.js'
+import { savePhoto } from '../photos.js'
 import * as state from '../state.js'
 import { closeLayer } from '../router.js'
 import { openCardForm } from './card-form.js'
@@ -47,10 +48,7 @@ export function createOverflowMenu() {
   imgInput.addEventListener('change', async () => {
     const file = imgInput.files[0]
     if (!file || !_activeCardId) return
-    const storageRef = ref(storage, `cards/${Date.now()}_${file.name}`)
-    const snapshot   = await uploadBytes(storageRef, file)
-    const url        = await getDownloadURL(snapshot.ref)
-    await setDoc(doc(db, 'Cards', _activeCardId), { 'App Image': url }, { merge: true })
+    await savePhoto('Cards', _activeCardId, 'App Image', 'cards', file)
   })
 
   document.getElementById('omSold').addEventListener('click', () => {
