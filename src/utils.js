@@ -50,7 +50,20 @@ export function registryUrl(company, cert) {
 // name as well as their id (ids are the name at creation, so a renamed player
 // would otherwise be unsearchable), plus team, number (with or without #),
 // parallel, grade and the usual year/set/maker.
-export function cardSearchText(card, players = []) {
+// Kept per card until the card or the player list changes, so typing in a
+// search box doesn't rebuild it for every card on every letter.
+const _searchText = new WeakMap()
+const NO_PLAYERS = []
+
+export function cardSearchText(card, players = NO_PLAYERS) {
+  const saved = _searchText.get(card)
+  if (saved?.players === players) return saved.text
+  const text = _buildSearchText(card, players)
+  _searchText.set(card, { players, text })
+  return text
+}
+
+function _buildSearchText(card, players) {
   const p = players.find(pl => pl.id === card.Player)
   const co = card['Grading Company'] && card['Grading Company'] !== 'Raw' ? card['Grading Company'] : ''
   return [
@@ -62,12 +75,17 @@ export function cardSearchText(card, players = []) {
   ].filter(Boolean).join(' ').toLowerCase()
 }
 
-export function matchesSearch(card, query, players = []) {
+export function matchesSearch(card, query, players = NO_PLAYERS) {
   const tokens = String(query || '').toLowerCase().trim().split(/\s+/).filter(Boolean)
   if (!tokens.length) return true
   const hay = cardSearchText(card, players)
   return tokens.every(t => hay.includes(t))
 }
+
+// Same order as localeCompare, but far quicker over a whole collection
+const _text = new Intl.Collator(), _numeric = new Intl.Collator(undefined, { numeric: true })
+export const compareText = (a, b) => a === b ? 0 : _text.compare(a, b)
+export const compareNumber = (a, b) => _numeric.compare(String(a ?? ''), String(b ?? ''))
 
 export const SPORT_ICONS = {
   Basketball: 'BSK',

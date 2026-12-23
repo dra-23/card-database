@@ -157,7 +157,41 @@ async function fold() {
   return page
 }
 
-const tests = [phone, saving, fold, ...SIZES.map(z => Object.defineProperty(layout(z), 'name', { value: 'size ' + z.join('x') }))]
+// ── Long lists stay quick: only what's near the screen, only what changed ──
+async function longLists() {
+  const page = await open(390, 844, '#/collection')
+  const rows = () => page.evaluate(() => document.querySelectorAll('#collectionList .card-item').length)
+  const scrollTo = async y => { await page.evaluate(y => { document.getElementById('collectionScrollBody').scrollTop = y }, y); await wait(page, 200) }
+  let n = await rows()
+  check('list: draws only the rows near the screen', n > 10 && n < 100, n)
+
+  await scrollTo(1500)
+  await page.evaluate(() => document.querySelectorAll('#collectionList .card-item').forEach(e => { e._before = true }))
+  await page.evaluate(() => window._openBadgePicker('c121')); await wait(page, 300)
+  await page.tap('[data-badge=Favorite]'); await wait(page, 300); await page.goBack(); await wait(page, 300)
+  const after = await page.evaluate(() => ({
+    rebuilt: [...document.querySelectorAll('#collectionList .card-item')].filter(e => !e._before).length,
+    top: document.getElementById('collectionScrollBody').scrollTop,
+  }))
+  check('list: saving keeps the place and the other rows', after.rebuilt <= 1 && Math.abs(after.top - 1500) < 2, after)
+
+  await scrollTo(1e6); await scrollTo(1e6)
+  const end = await page.evaluate(() => {
+    const all = [...document.querySelectorAll('#collectionList .card-item')], b = all.at(-1).getBoundingClientRect()
+    return { last: document.querySelector('#collectionList').lastElementChild.contains(all.at(-1)), bottom: b.bottom, height: innerHeight }
+  })
+  check('list: jumping to the end draws the last card', end.last && end.bottom <= end.height, end)
+
+  // Taps in quick succession must not leave cards from the earlier filter behind
+  await page.evaluate(() => { const tap = c => document.querySelector(`[data-chip=${c}]`).click(); tap('collRC'); tap('collRC'); tap('collAuto') })
+  await wait(page, 300); await scrollTo(1e6); await scrollTo(1e6)
+  n = await page.evaluate(() => [...document.querySelectorAll('#collectionList .card-item')].map(e => !!e.querySelector('.badge-auto')))
+  check('list: a filter shows exactly its cards', n.length === 34 && n.every(Boolean), n.length)
+  await scrollTo(0)
+  return page
+}
+
+const tests = [phone, saving, fold, longLists, ...SIZES.map(z => Object.defineProperty(layout(z), 'name', { value: 'size ' + z.join('x') }))]
 await Promise.all([0, 1, 2, 3].map(async () => {
   for (let t; (t = tests.shift());) {
     try {

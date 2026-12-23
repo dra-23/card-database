@@ -1,5 +1,5 @@
 // Stands in for src/firebase.js in browser tests (see vite.config.js here):
-// 40 players and 300 cards, kept in memory. Same exports as the real file.
+// 40 players and 300 cards (?cards=3000 for more), kept in memory. Same exports as the real file.
 const SETS = ['Topps Chrome', 'Bowman', 'Panini Prizm', 'Upper Deck', 'Donruss Optic', 'Select']
 const img = i => `http://img.test/${i}.svg`
 
@@ -8,7 +8,7 @@ const data = {
     id: 'Player ' + i, Player: 'Player Number ' + i, Sport: 'Baseball',
     'Main Image': img(i), Banner_Image: img(i + 3),
   })),
-  Cards: Array.from({ length: 300 }, (_, i) => ({
+  Cards: Array.from({ length: +new URLSearchParams(location.search).get('cards') || 300 }, (_, i) => ({
     id: 'c' + i, Player: 'Player ' + (i * 7 % 40), Year: String(1985 + i % 40), Set: SETS[i % 6],
     Number: String(i), Sport: 'Baseball', Owned: i % 5 !== 0, RC: i % 4 === 0, Auto: i % 9 === 0,
     Price: String(i), 'App Image': img(i),
@@ -18,11 +18,19 @@ const data = {
 
 const listeners = {}
 const DELETE = Symbol('deleteField')
-const snapshot = (rows = []) => {
+// `before`: what this listener was last given, so docChanges() is right
+const snapshot = (rows = [], before = []) => {
   const docs = rows.map(({ id, ...d }) => ({ id, data: () => d }))
-  return { docs, forEach: f => docs.forEach(f), exists: () => false, data: () => undefined }
+  const had = new Set(before), has = new Set(rows.map(r => r.id))
+  const docChanges = () => [
+    ...docs.filter((_, i) => !had.has(rows[i])).map(doc => ({ doc })),
+    ...before.filter(r => !has.has(r.id)).map(r => ({ type: 'removed', doc: { id: r.id } })),
+  ]
+  return { docs, docChanges, forEach: f => docs.forEach(f), exists: () => false, data: () => undefined }
 }
-const changed = name => listeners[name]?.forEach(f => f(snapshot(data[name])))
+const last = new Map()
+const send = (name, f) => { const before = last.get(f); last.set(f, data[name]); f(snapshot(data[name], before)) }
+const changed = name => listeners[name]?.forEach(f => send(name, f))
 
 export const auth = { currentUser: { uid: 'test', getIdToken: async () => '' } }
 export const db = {}, storage = {}, googleProvider = {}
@@ -38,7 +46,7 @@ export const getDownloadURL = async () => ''
 export function onSnapshot(r, f) {
   if (r.isDoc) { setTimeout(() => f(snapshot())); return () => {} }
   ;(listeners[r.name] ||= new Set()).add(f)
-  setTimeout(() => f(snapshot(data[r.name])))
+  setTimeout(() => send(r.name, f))
   return () => listeners[r.name].delete(f)
 }
 
