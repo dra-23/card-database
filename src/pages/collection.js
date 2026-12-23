@@ -256,7 +256,7 @@ function buildCollectionRow(c, rowMoney = null) {
   const soldBadge     = soldBadgeHTML(c)
   const hasBadges     = soldBadge || gradeBadge || rcBadge || autoBadge || memBadge || numberedBadge
 
-  return `<div class="card-item ${!owned ? 'not-owned' : ''} ${isSold(c) ? 'is-sold' : ''}" data-card-id="${escapeAttr(c.id)}">
+  return `<div class="card-item ${!owned ? 'not-owned' : ''} ${isSold(c) ? 'is-sold' : ''} ${c.id === state.currentCardId ? 'tp-selected' : ''}" data-card-id="${escapeAttr(c.id)}">
     <img class="card-thumb" src="${getCleanImg(c['App Image'])}" alt="" loading="lazy" decoding="async" ${imgPh(c)}>
     <div class="card-info">
       <div class="card-info-row1">${c.Set || ''} #${c.Number || 'N/A'}</div>

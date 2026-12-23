@@ -74,6 +74,13 @@ export function setCardSequence(seq)       { cardSequence = seq }
 export function setCollCardSequence(seq)   { collCardSequence = seq }
 export function setGradedCardSequence(seq) { gradedCardSequence = seq }
 
+// The list the open card was picked from, and its neighbours in it
+export function cardNeighbours() {
+  const seq = activeCardContext === 'player' ? cardSequence : activeCardContext === 'graded' ? gradedCardSequence : collCardSequence
+  const i = seq.indexOf(currentCardId)
+  return { prev: i > 0 ? seq[i - 1] : null, next: i >= 0 ? seq[i + 1] || null : null }
+}
+
 // ── Simple event bus ───────────────────────────────────────────────────────
 const _handlers = {}
 export function on(event, fn)    { (_handlers[event] = _handlers[event] || []).push(fn) }

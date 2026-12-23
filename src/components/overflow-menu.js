@@ -1,6 +1,6 @@
 import { db, doc, setDoc, deleteDoc, storage, ref, uploadBytes, getDownloadURL } from '../firebase.js'
 import * as state from '../state.js'
-import { renderCardPanelInto } from './card-detail.js'
+import { closeLayer } from '../router.js'
 import { openCardForm } from './card-form.js'
 import { markCardSold, unmarkCardSold } from './sold-prompt.js'
 import { isSold } from '../utils.js'
@@ -51,12 +51,6 @@ export function createOverflowMenu() {
     const snapshot   = await uploadBytes(storageRef, file)
     const url        = await getDownloadURL(snapshot.ref)
     await setDoc(doc(db, 'Cards', _activeCardId), { 'App Image': url }, { merge: true })
-    // Refresh open panel if needed
-    if (_activeCardId === state.currentCardId) {
-      const panelIds = { player: 'cardDetailPanel', collection: 'collectionCardPanel', graded: 'gradedCardPanel' }
-      const panel = document.getElementById(panelIds[state.activeCardContext])
-      if (panel) renderCardPanelInto(panel, _activeCardId, state.activeCardContext)
-    }
   })
 
   document.getElementById('omSold').addEventListener('click', () => {
@@ -99,7 +93,7 @@ export function showDeleteConfirm(cardId) {
     try {
       // Close card sheet if the deleted card is currently open
       if (cardId === state.currentCardId) {
-        window._closeCardSheet?.(state.activeCardContext)
+        closeLayer()
       }
       // Keep a copy so Undo can put the card back exactly as it was
       const snapshot = state.ALL_CARDS.find(c => c.id === cardId)

@@ -2,12 +2,12 @@ import { db, doc, setDoc, deleteField } from '../firebase.js'
 import * as state from '../state.js'
 import { cardsight } from '../cardsight.js'
 import { escapeAttr } from '../utils.js'
+import { openSheet, closeSheet } from '../gestures.js'
 
 // Manually pick which Cardsight catalog card a card is — for when automatic
 // matching misses (e.g. Cardsight names it "Bo Knows Yardage", not the player)
 
 let _cardId = null
-let _scrimWasVisible = false
 let _searchGen = 0
 const THUMB_LIMIT = 3
 
@@ -42,29 +42,13 @@ export function openCardsightLink(cardId) {
   const input = document.getElementById('csl_query')
   input.value = [card.Year, _playerName(card), baseSet].filter(Boolean).join(' ')
 
-  const scrim = document.getElementById('globalScrim')
-  _scrimWasVisible = !!(scrim && scrim.style.display === 'block')
-  if (scrim) { scrim.style.zIndex = '1150'; scrim.style.display = 'block' }
-
-  const sheet = document.getElementById('cardsightLinkSheet')
-  sheet.style.transition = 'transform 0.35s cubic-bezier(0.1,0.7,0.1,1)'
-  sheet.style.transform = ''
-  sheet.classList.add('open')
+  openSheet('cardsightLinkSheet')
   _search()
 }
 
 export function closeCardsightLink() {
-  const sheet = document.getElementById('cardsightLinkSheet')
-  if (!sheet) return
   _searchGen++
-  sheet.style.transition = 'transform 0.35s cubic-bezier(0.1,0.7,0.1,1)'
-  sheet.classList.remove('open')
-  sheet.style.transform = ''
-  const scrim = document.getElementById('globalScrim')
-  if (scrim) {
-    scrim.style.zIndex = '900'
-    if (!_scrimWasVisible) scrim.style.display = 'none'
-  }
+  closeSheet('cardsightLinkSheet')
 }
 
 async function _search() {

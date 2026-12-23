@@ -126,21 +126,20 @@ export function soldBadgeHTML(card) {
 // Form sheets that become right-side slide-in panels from tablet width up
 // (see the matching rule in style.css)
 const SIDE_PANEL_IDS = new Set(['cardFormSheet', 'playerFormSheet', 'cardSearchSheet', 'psaSheet', 'cardsightLinkSheet', 'playerEditSheet'])
-const _wideMQ = window.matchMedia('(min-width: 768px)')
+// The one breakpoint JavaScript knows, and only for gestures: list and card
+// side by side (same 840px as style.css). Never use it to choose a layout.
+const _wideMQ = window.matchMedia('(min-width: 840px)')
+export const isWide = () => _wideMQ.matches
 
 export function isSidePanel(sheet) {
   return _wideMQ.matches && !!sheet && SIDE_PANEL_IDS.has(sheet.id)
 }
 
 /** Transform for `sheet` dragged/offset `px` down from open ('100%' = closed).
- *  Side panels (tablet+) slide on the X axis instead; other sheets are
- *  horizontally centered from tablet up, so keep that centering. */
+ *  Side panels slide on the X axis instead. */
 export function sheetTransformY(px, sheet) {
-  const closed = px === '100%'
-  if (isSidePanel(sheet)) return closed || (px !== 0 && px !== '0') ? 'translateX(100%)' : 'translateX(0)'
-  const y = typeof px === 'number' ? `${px}px` : px
-  if (_wideMQ.matches) return `translateX(-50%) translateY(${closed ? 'calc(100% + 24px)' : y})`
-  return `translateY(${y})`
+  if (isSidePanel(sheet)) return px === '100%' || px > 0 ? 'translateX(100%)' : 'translateX(0)'
+  return `translateY(${px === '100%' ? 'calc(100% + 24px)' : `${px}px`})`
 }
 
 export function escapeAttr(str) {

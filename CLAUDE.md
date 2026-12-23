@@ -21,16 +21,22 @@
 | Profile/Stats | `slot-stats` | `src/pages/stats.js` |
 
 ### Navigation Model
-- **Mobile (< 768px):** horizontal page-track swipe + bottom nav bar with FAB pill
-- **Tablet / fold (768–1279px):** nav rail + two-pane layout at 840px+
-- **Desktop (≥ 1280px):** three-pane layout
+The address is the single source of truth (`src/router.js`): `#/players/<player>/<card>`, `#/collection/<card>`, `#/graded/<card>`, `#/profile`. Refresh, Back, folding the phone and shared links all keep your place.
 
-`src/layout.js` owns `switchPage()`, `_commitPageSwitch()`, breakpoint media queries (`_wideQuery` 768px, `_foldQuery` 840px, `_threePaneQuery` 1280px). `switchPage` emits `page:changed` so pages re-render.
+- **Move with** `go({ tab, player, card })` (or `switchPage(tab)`, `openDetail(playerId)`, `handleCardTap(cardId, ctx)`), **close with** `closeLayer()`. Never touch `history` or show/hide a page directly.
+- `applyRoute()` in `main.js` reacts to a change: `paintRoute()` (`src/layout.js`) sets `data-tab`, `data-player`, `data-card` on `<body>`, then `showPlayer()` / `showCard()` fill in the content.
+- **Layout is CSS only** (`style.css` → LAYOUT, CARD PANE, PAGE HEADERS). Don't add JS that picks a layout or moves elements between containers. `isWide()` in `utils.js` is for gestures only.
 
-History API pattern:
-- `pushState` for new navigation layers (player detail, settings, card detail)
-- `replaceState` for in-place swaps (set-preview card taps within card detail)
-- `popstate` handler in `main.js` dismisses overlays top-down
+| Width | Layout |
+|-------|--------|
+| < 840px | one page at a time (swipe between them), bottom pill nav, card is a bottom sheet |
+| 840–1279px | nav rail, list + card side by side; an open player replaces the gallery |
+| ≥ 1280px | gallery + player's cards + card |
+| height ≤ 500px | compact headers that hide while scrolling (phone on its side) |
+
+There is one card detail view, `#card-pane` / `#card-panel`, at every size.
+
+**Overlays** (forms, settings, badge picker, lightbox): open with the `open` class (`openSheet()` / `closeSheet()` in `gestures.js`) and list them in the `registerOverlay` table in `main.js`. The router then handles the scrim and the Back button.
 
 ### State
 `src/state.js` — Firestore subscriptions, `ALL_CARDS`, `ALL_PLAYERS`, `selectedPlayer`, `currentPage`, search queries, filter flags, card sequences for swipe navigation.
@@ -44,14 +50,15 @@ History API pattern:
 
 ```
 src/
-  main.js              — app startup, all event wiring, popstate, FAB actions
+  main.js              — app startup, all event wiring, applyRoute(), FAB actions
   shell.js             — full app HTML (all sheets, nav rail, pages)
   style.css            — all styles (Material Design 3 Expressive tokens)
-  layout.js            — page switching, breakpoints, two/three-pane logic
+  router.js            — address ↔ route, Back button, overlay history + scrim
+  layout.js            — paintRoute() (route → <body> attributes), phone page swipe
   state.js             — Firestore subscriptions, global state
   cardsight.js         — Cardsight client: calls /api/cardsight (key held server-side)
   theme.js             — light/dark/system theme, localStorage persist
-  gestures.js          — sheet drag-to-dismiss, card swipe navigation, long-press
+  gestures.js          — sheet drag-to-dismiss, card pane swipe, hide-on-scroll, long-press
   utils.js             — isOwned()/isSold()/isWanted(), matchesSearch(), getCleanImg(), escapeAttr(), confirmDialog()
 
   pages/
@@ -61,7 +68,7 @@ src/
     stats.js           — profile/stats page
 
   components/
-    card-detail.js     — renderCardPanelInto(), handleCardTap(), same-set preview
+    card-detail.js     — renderCardPanelInto(), showCard(), handleCardTap(), same-set preview
     card-form.js       — add/edit card form, AI photo identification, prefill
     card-search.js     — Cardsight text search + scan-to-identify sheet
     badge-picker.js    — long-press badge quick-picker sheet
@@ -131,13 +138,13 @@ When adding a new card and selecting a photo, `card-form.js` automatically calls
 `gestures.js` calls `window._openBadgePicker`, `window._openRowMenu`, etc. These are set in `main.js` after importing the actual functions. Same pattern for `window._navigateCard`, `window._openLightbox`, `window._openCardForm`.
 
 ### Card navigation context
-`handleCardTap(cardId, ctx, replace = false)` — `ctx` is `'player'`, `'collection'`, or `'graded'`. Pass `replace = true` for in-place swaps (set preview). Each ctx has its own sheet (`cardDetailSheet`, `collectionCardSheet`, `gradedCardSheet`).
+`handleCardTap(cardId, ctx)`: `ctx` is `'player'`, `'collection'`, or `'graded'` and decides the address and which list prev/next swipes through (`state.cardNeighbours()`). Going card to card replaces the history entry, so Back closes the card.
 
 ### Search
 `matchesSearch(card, query, players)` in `utils.js`, used by Collection, Graded and player detail. AND-token matching: the query splits on spaces and every token must appear in the card's text: year, set, manufacturer, sport, team, player name and id, number (with or without `#`), parallel, serial, and grading company + grade. Player ids are the name at creation, so a renamed player is only found by name via the `players` lookup.
 
 ### Settings page
-Full-screen push page (`#settings-page`), not a sheet. Uses `history.pushState({ v: 'settings' })`, slides in from right with CSS `translateX(100%) → translateX(0)`.
+Full-screen push page (`#settings-page`), not a sheet. Slides in from right with CSS `translateX(100%) → translateX(0)`.
 
 ### Badge picker
 Long-press on any card row calls `window._openBadgePicker(cardId)`. Sheet (`#badgePickerSheet`) shows Sleevd/Favorite/RC/AUTO/MEM/#'d toggles. Saves to Firestore immediately on tap via `setDoc` merge. Sleevd follows `isOwned()`, so turning it on for a sold card clears the sale.
@@ -146,7 +153,7 @@ Long-press on any card row calls `window._openBadgePicker(cardId)`. Sheet (`#bad
 `showUndo(message, onUndo)` from `components/undo-bar.js` after reversible changes: mark sold / edit sale / remove sale (restores the previous sale fields) and delete card (re-creates the document from the copy in `state.ALL_CARDS`). Removing a sale has no confirm dialog because the undo bar covers it.
 
 ### Same-set preview in card detail
-Bottom of card detail shows other cards from same Year + Set + Sport. Tapping uses `handleCardTap(id, ctx, true)` (replaceState) + `panelEl.scrollTop = 0`.
+Bottom of card detail shows other cards from same Year + Set + Sport. Tapping uses `handleCardTap(id, ctx)`.
 
 ### Dark mode toggle (nav rail)
 `#railThemeToggle` button in `#nav-rail`. Toggles `'dark'` ↔ `'light'` (not system, so it always visually changes). `_syncRailThemeBtn()` syncs icon and active state. Kept in sync with Settings page theme picker.

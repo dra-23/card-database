@@ -1,6 +1,7 @@
 import { cardsight } from '../cardsight.js'
 import * as state from '../state.js'
 import { openCardForm } from './card-form.js'
+import { openSheet, closeSheet } from '../gestures.js'
 
 const SPORT_KEYWORDS = [
   ['baseball',   'Baseball'],
@@ -31,21 +32,13 @@ export function openCardSearch(ctx = 'player') {
   document.getElementById('cs_query').value = ''
   document.getElementById('cs_clear').style.display = 'none'
 
-  const sheet = document.getElementById('cardSearchSheet')
-  sheet.classList.add('open')
-  const scrim = document.getElementById('globalScrim')
-  scrim.style.zIndex = '1150'
-  scrim.style.display = 'block'
+  openSheet('cardSearchSheet')
 
   setTimeout(() => document.getElementById('cs_query')?.focus(), 380)
 }
 
 export function closeCardSearch() {
-  const sheet = document.getElementById('cardSearchSheet')
-  if (!sheet) return
-  sheet.style.transition = 'transform 0.35s cubic-bezier(0.1,0.7,0.1,1)'
-  sheet.classList.remove('open')
-  sheet.style.transform = ''
+  closeSheet('cardSearchSheet')
   if (_scanObjectUrl) { URL.revokeObjectURL(_scanObjectUrl); _scanObjectUrl = null }
 }
 
@@ -335,8 +328,6 @@ export function initCardSearch() {
 
   manualBtn.addEventListener('click', () => {
     closeCardSearch()
-    const scrim = document.getElementById('globalScrim')
-    if (scrim) { scrim.style.display = 'none' }
     openCardForm(null, _ctx)
   })
 }

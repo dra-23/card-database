@@ -3,13 +3,14 @@ import { initTheme, getThemePref, setThemePref } from './theme.js'
 import { auth, signInWithGoogle, signOutUser, onAuthStateChanged } from './firebase.js'
 import { renderShell } from './shell.js'
 import * as state from './state.js'
-import { PAGE_NAMES, isWideLayout, isThreePaneLayout, _applyWideLayout, _applyMobileLayout, initPageSwipe, switchPage, _commitPageSwitch, _updateNavActive, _updateFloatingFab, _wideQuery, _foldQuery, _threePaneQuery } from './layout.js'
-import { attachSheetGestures, attachFormDismissGesture, initScrollHide, initDetailHeroCollapse, initDetailCompactBar, initAutoHideHeader, initNavBarAutoHide, initFastScroll, initCardLongPress, initInlinePanelSwipe, closeAllForms, closeCardSheets } from './gestures.js'
-import { renderGallery, openDetail, closeDetail, renderDetail, initCardListDelegation } from './pages/players.js'
+import { initRouter, route, go, closeLayer, closeTopOverlay, registerOverlay } from './router.js'
+import { paintRoute, initPageSwipe, switchPage } from './layout.js'
+import { attachFormDismissGesture, initCardPaneGestures, initHideOnScroll, initFastScroll, initCardLongPress, closeAllForms } from './gestures.js'
+import { renderGallery, showPlayer, paintPlayerHeader, renderDetail, initCardListDelegation } from './pages/players.js'
 import { renderCollectionView } from './pages/collection.js'
 import { renderGradedView } from './pages/graded.js'
 import { renderStats } from './pages/stats.js'
-import { handleCardTap, navigateCard, closeCardSheet, refreshCurrentCardPanel } from './components/card-detail.js'
+import { showCard, navigateCard, refreshCurrentCardPanel } from './components/card-detail.js'
 import { initGradeDropdown, openCardForm, saveCard, handleFileSelect, setFormFlag, initCardForm } from './components/card-form.js'
 import { openPlayerForm, savePlayer, handlePlayerFileSelect, createPlayerEditSheet, openPlayerEditMenu, closePlayerEdit } from './components/player-forms.js'
 import { createOverflowMenu, openRowMenu, showDeleteConfirm } from './components/overflow-menu.js'
@@ -43,8 +44,6 @@ if (_isPWA()) {
 
 // ── Auth flow ──────────────────────────────────────────────────────────────
 const authScreen = document.getElementById('auth-screen')
-const appShell   = document.getElementById('app-shell')
-const navBar     = document.getElementById('nav-bar')
 
 document.getElementById('signInBtn').addEventListener('click', signInWithGoogle)
 
@@ -72,15 +71,12 @@ function _showProfileAvatar(user) {
 onAuthStateChanged(auth, user => {
   if (user) {
     authScreen.style.display = 'none'
-    appShell.style.display   = 'flex'
-    if (!isWideLayout()) navBar.style.display = 'flex'
+    document.body.classList.add('signed-in')
     _showProfileAvatar(user)
     startApp()
   } else {
     authScreen.style.display = 'flex'
-    appShell.style.display   = 'none'
-    navBar.style.display     = 'none'
-    document.getElementById('floating-fab').style.display = 'none'
+    document.body.classList.remove('signed-in')
   }
 })
 
@@ -94,28 +90,8 @@ function startApp() {
   // Firestore
   state.subscribeFirestore()
   initCardsightUsage()
-  state.on('players:updated', () => {
-    updateOwnedCount()
-  })
-  state.on('cards:updated', () => {
-    updateOwnedCount()
-    renderGallery()
-    if (state.selectedPlayer) renderDetail(state.selectedPlayer)
-    refreshCurrentCardPanel(state.currentCardId)
-    if (state.currentPage === 'collection') renderCollectionView({ preserveScroll: true })
-    if (state.currentPage === 'graded')     renderGradedView()
-    if (state.currentPage === 'stats')      renderStats()
-  })
-  state.on('data:ready', onDataReady)
-  state.on('page:changed', page => {
-    if (page === 'collection') renderCollectionView({ preserveScroll: true })
-    if (page === 'graded')     renderGradedView()
-    if (page === 'stats')      renderStats({ animate: true })
-    _syncTopBarSearch(page)
-    // Always reveal the floating toolbar on a fresh page — it should never
-    // land hidden from a previous page's scroll position
-    if (!isWideLayout()) { navBar.style.transition = ''; navBar.style.transform = 'translateX(-50%) translateY(0)' }
-  })
+  state.on('players:updated', _onDataChanged)
+  state.on('cards:updated', _onDataChanged)
 
   // Overlays & dynamic elements
   createOverflowMenu()
@@ -131,9 +107,7 @@ function startApp() {
   wireEmptyStateActions()
 
   // Gestures
-  attachSheetGestures('cardDetailSheet',    'cardDetailPanel',    'swipeHint',     'swipeHintRight',     'player')
-  attachSheetGestures('collectionCardSheet','collectionCardPanel','swipeHintColl', 'swipeHintCollRight', 'collection')
-  attachSheetGestures('gradedCardSheet',    'gradedCardPanel',    'swipeHintGrad', 'swipeHintGradRight', 'graded')
+  initCardPaneGestures()
   attachFormDismissGesture('cardSearchSheet', closeAllForms)
   attachFormDismissGesture('cardFormSheet',   closeAllForms)
   attachFormDismissGesture('playerFormSheet', closeAllForms)
@@ -149,58 +123,8 @@ function startApp() {
   initFastScroll(document.getElementById('collectionScrollBody'), document.getElementById('collFastScroll'))
   initCardListDelegation()
   initCardLongPress()
-  initInlinePanelSwipe()
-  initScrollHide()
-  initDetailHeroCollapse()
-  initDetailCompactBar()
-  initAutoHideHeader('collectionScrollBody', 'collectionHeaderWrap')
-  initAutoHideHeader('gradedScrollBody', 'gradedHeaderWrap')
-  initNavBarAutoHide()
-
-  // Card list delegation
-  document.getElementById('cardList').addEventListener('click', e => {
-    const menuBtn = e.target.closest('[data-menu-card]')
-    if (menuBtn) { e.stopPropagation(); openRowMenu(menuBtn.dataset.menuCard, menuBtn); return }
-  })
-  document.getElementById('collectionList').addEventListener('click', e => {
-    const menuBtn = e.target.closest('[data-menu-card]')
-    if (menuBtn) { e.stopPropagation(); openRowMenu(menuBtn.dataset.menuCard, menuBtn); return }
-  })
-
-  // Adaptive layout change listeners (fold/unfold, window resize)
-  _wideQuery.addEventListener('change', e => {
-    requestAnimationFrame(() => {
-      if (e.matches) {
-        _applyWideLayout()
-      } else {
-        _applyMobileLayout()
-        // If a player was open on fold, close detail so gallery is the mobile entry point
-        if (state.selectedPlayer) closeDetail()
-      }
-      _reRenderCurrentPage()
-      _syncTopBarSearch(state.currentPage)
-    })
-  })
-
-  // Fold threshold (840px): re-apply layout so gallery/panel routing updates
-  _foldQuery.addEventListener('change', () => {
-    if (isWideLayout()) {
-      requestAnimationFrame(() => {
-        _applyWideLayout()
-        _reRenderCurrentPage()
-      })
-    }
-  })
-
-  // Three-pane threshold: re-apply wide layout so gallery visibility updates
-  _threePaneQuery.addEventListener('change', () => {
-    if (isWideLayout()) {
-      requestAnimationFrame(() => {
-        _applyWideLayout()
-        _reRenderCurrentPage()
-      })
-    }
-  })
+  initHideOnScroll()
+  initPageSwipe()
 
   // Sign out (nav rail button)
   document.getElementById('signOutBtn')?.addEventListener('click', signOutUser)
@@ -211,7 +135,6 @@ function startApp() {
     document.querySelectorAll('#settingsThemeSegmented .theme-seg-btn').forEach(btn => {
       btn.classList.toggle('active', btn.dataset.pref === pref)
     })
-    history.pushState({ v: 'settings' }, '')
     document.getElementById('settings-page').classList.add('open')
   }
   function closeSettingsPage() {
@@ -236,7 +159,7 @@ function startApp() {
   })
 
   document.getElementById('settingsBtn')?.addEventListener('click', openSettingsPage)
-  document.getElementById('settingsPageBack')?.addEventListener('click', () => { history.back() })
+  document.getElementById('settingsPageBack')?.addEventListener('click', closeSettingsPage)
   document.getElementById('settingsSignOutBtn')?.addEventListener('click', signOutUser)
   document.querySelectorAll('#settingsThemeSegmented .theme-seg-btn').forEach(btn => {
     btn.addEventListener('click', () => {
@@ -249,183 +172,116 @@ function startApp() {
     })
   })
 
-  // Back button / history
-  window.addEventListener('popstate', e => {
-    if (isLightboxOpen()) {
-      closeLightbox(); return
-    } else if (document.getElementById('badgePickerSheet')?.classList.contains('open')) {
-      closeBadgePicker(); return
-    } else if (document.getElementById('settings-page').classList.contains('open')) {
-      closeSettingsPage()
-    } else if (document.getElementById('psaSheet').classList.contains('open')) {
-      closePSASheet()
-    } else if (document.getElementById('cardsightLinkSheet').classList.contains('open')) {
-      closeCardsightLink()
-    } else if (document.getElementById('cardSearchSheet').classList.contains('open')) {
-      closeCardSearch()
-      const scrim = document.getElementById('globalScrim')
-      if (scrim) scrim.style.display = 'none'
-    } else if (document.getElementById('cardFormSheet').classList.contains('open') ||
-        document.getElementById('playerFormSheet').classList.contains('open')) {
-      closeAllForms()
-    } else if (['cardDetailSheet','collectionCardSheet','gradedCardSheet'].some(id => document.getElementById(id).classList.contains('open'))) {
-      closeCardSheets()
-    } else if (e.state?.v === 'page' && e.state.page === 'stats' && state.currentPage !== 'stats') {
-      // Back from a page one of Profile's tiles jumped to
-      if (state.selectedPlayer) closeDetail()
-      switchPage('stats')
-    } else if (e.state?.v !== 'detail' && state.selectedPlayer && (!isWideLayout() || !isThreePaneLayout())) {
-      closeDetail()
-    } else if (state.currentPage === 'stats') {
-      switchPage('players')
-    }
-  })
-
-  // FAB (mobile pill FAB + standalone fold FAB share the same action)
+  // + in the bottom bar
   const _fabAction = () => {
     if (state.selectedPlayer) openCardSearch('player')
     else if (state.currentPage === 'collection') openCardSearch('collection')
     else openPlayerForm()
   }
-  document.getElementById('floating-fab').addEventListener('click', _fabAction)
   document.getElementById('nav-fab')?.addEventListener('click', _fabAction)
 
-  // Scrim — PSA sheet takes priority (closes to card detail), then card sheets, then forms
-  document.getElementById('globalScrim').addEventListener('click', () => {
-    if (document.getElementById('badgePickerSheet')?.classList.contains('open')) {
-      closeBadgePicker(); return
-    }
-    if (document.getElementById('psaSheet')?.classList.contains('open')) {
-      closePSASheet(); return
-    }
-    if (document.getElementById('cardsightLinkSheet')?.classList.contains('open')) {
-      closeCardsightLink(); return
-    }
-    const cardSheetOpen = ['cardDetailSheet','collectionCardSheet','gradedCardSheet']
-      .some(id => document.getElementById(id)?.classList.contains('open'))
-    if (cardSheetOpen) closeCardSheets()
-    else closeAllForms()
-  })
+  document.getElementById('globalScrim').addEventListener('click', closeTopOverlay)
+  document.getElementById('card-scrim').addEventListener('click', closeLayer)
 
-  // Page swipe init after tick
-  requestAnimationFrame(() => initPageSwipe())
-  document.getElementById('slot-players')?.classList.add('active')
+  // Bottom to top, the order Back closes them in
+  ;[
+    ['settings-page',      closeSettingsPage],
+    ['playerFormSheet',    closeAllForms],
+    ['playerEditSheet',    closePlayerEdit],
+    ['cardSearchSheet',    closeCardSearch],
+    ['cardFormSheet',      closeAllForms],
+    ['psaSheet',           closePSASheet],
+    ['cardsightLinkSheet', closeCardsightLink],
+    ['badgePickerSheet',   closeBadgePicker],
+    ['imgLightbox',        closeLightbox],
+  ].forEach(([id, close]) => registerOverlay(id, close))
 
   // Expose hooks for gestures module
   window._openBadgePicker    = openBadgePicker
   window._openLightbox       = openLightbox
   window._navigateCard       = navigateCard
-  window._closeCardSheet     = closeCardSheet
   window._openRowMenu        = openRowMenu
   window._confirmDeleteCard  = showDeleteConfirm
   window._openCardForm       = openCardForm
   window._openPlayerEditMenu = openPlayerEditMenu
   window._openPSASheet       = openPSASheet
-  window.closeDetail         = closeDetail
-  window._afterPlayerDetail  = () => _syncTopBarSearch(state.currentPage)
+
+  initRouter(applyRoute)
 }
 
-// ── Top-bar search + filter chip sync (desktop only) ──────────────────────
-// On wide layouts the current page's search row moves into the global top
-// bar, and its filter chips into the full-width strip under it (so the chips
-// span every pane, and list + detail panes start at the same height).
-const _searchAnchors = {}
+// ── Showing the current route ──────────────────────────────────────────────
+// What's on screen now: the route, minus any player or card that turns out
+// not to exist (deleted, or a stale link).
+let _shown = { tab: null, player: null, card: null }
 
-// Shows exactly `id` (or nothing) inside `slot`, moving it in on first use.
-// Returns whether something is shown.
-function _dockInto(slot, id) {
-  Array.from(slot.children).forEach(el => { el.style.display = 'none' })
-  const el = id && document.getElementById(id)
-  if (!el) { slot.style.display = 'none'; return false }
-  if (!_searchAnchors[id]) _searchAnchors[id] = { parent: el.parentElement, sibling: el.nextSibling }
-  if (el.parentElement !== slot) slot.appendChild(el)
-  el.style.display = ''
-  slot.style.display = 'flex'
-  return true
-}
-
-function _syncTopBarSearch(page) {
-  const slot      = document.getElementById('topBarSearchSlot')
-  const chipsSlot = document.getElementById('topChipsSlot')
-  const topBar    = document.getElementById('top-bar-global')
-  if (!slot || !chipsSlot || !topBar) return
-
-  if (!_wideQuery.matches) {
-    // Restore everything to its original position when going mobile —
-    // newest first, since a search row's saved sibling is its chip row
-    Object.entries(_searchAnchors).reverse().forEach(([id, { parent, sibling }]) => {
-      const el = document.getElementById(id)
-      if (!el) return
-      el.style.display = ''
-      if (sibling && sibling.parentNode === parent) parent.insertBefore(el, sibling)
-      else parent.appendChild(el)
-    })
-    slot.style.display = 'none'
-    chipsSlot.style.display = 'none'
-    topBar.classList.remove('search-active', 'chips-active')
-    return
+function applyRoute(next, prev, { pop = false } = {}) {
+  const loaded = state.playersLoaded && state.cardsLoaded
+  const player = next.player && state.ALL_PLAYERS.find(p => p.id === next.player)
+  const card   = next.card && state.cardsLoaded && state.ALL_CARDS.some(c => c.id === next.card)
+  const view = {
+    tab:    next.tab,
+    // Until the data is in, take the address's word for the player so a
+    // refresh doesn't flash the gallery first
+    player: player ? player.id : loaded ? null : next.player,
+    card:   card ? next.card : null,
   }
+  const was = _shown
+  _shown = view
 
-  const detail = page === 'players' && state.selectedPlayer
-  const rowId   = page === 'collection' ? 'collSearchRow'   : page === 'graded' ? 'gradedSearchRow' : detail ? 'detailSearchRow'   : null
-  const chipsId = page === 'collection' ? 'collFilterChips' :                                         detail ? 'detailFilterChips' : null
+  paintRoute(view)
+  state.setCurrentPage(view.tab)
 
-  topBar.classList.toggle('search-active', _dockInto(slot, rowId))
-  topBar.classList.toggle('chips-active', _dockInto(chipsSlot, chipsId))
+  if (view.player !== was.player || (player && !state.selectedPlayer)) {
+    if (player || !view.player) showPlayer(player || null, { fresh: !pop })
+    else document.getElementById('playerName').innerText = view.player
+  }
+  if (view.card !== was.card) showCard(view.card, view.tab === 'players' ? 'player' : view.tab)
+  if (view.tab !== was.tab) _renderPage(view.tab, { entering: true })
 }
 
-function onDataReady() {
-  renderGallery()
-  document.getElementById('playerGrid').classList.add('loaded')
-  _updateFloatingFab(state.currentPage || 'players')
-  if (isWideLayout()) _applyWideLayout()
-  if (state.currentPage === 'stats') renderStats()
-}
+// Collection and Graded are only rebuilt when their cards have changed since
+// they were last drawn; otherwise coming back to them is instant and keeps
+// the scroll position.
+const _stale = { collection: true, graded: true }
 
-function _reRenderCurrentPage() {
+function _renderPage(tab, { entering = false } = {}) {
   if (!state.cardsLoaded) return
+  if (tab === 'stats') renderStats({ animate: entering })
+  if (!_stale[tab]) return
+  _stale[tab] = false
+  if (tab === 'collection') renderCollectionView({ preserveScroll: true })
+  if (tab === 'graded')     renderGradedView()
+}
+
+function _onDataChanged() {
+  if (!state.playersLoaded || !state.cardsLoaded) return
+  updateOwnedCount()
   renderGallery()
-  if (state.selectedPlayer) renderDetail(state.selectedPlayer)
-  refreshCurrentCardPanel(state.currentCardId)
-  const page = state.currentPage
-  if (page === 'collection') renderCollectionView()
-  if (page === 'graded')     renderGradedView()
-  if (page === 'stats')      renderStats()
+  _stale.collection = _stale.graded = true
+  const wasPlayer = _shown.player && state.selectedPlayer, wasCard = _shown.card
+  applyRoute(route, route, { pop: true })
+  // Already open and still there: refresh in place
+  if (wasPlayer && state.selectedPlayer) {
+    const fresh = state.ALL_PLAYERS.find(p => p.id === _shown.player)
+    state.setSelectedPlayer(fresh)
+    paintPlayerHeader(fresh)
+    renderDetail(fresh)
+  }
+  if (wasCard && _shown.card === wasCard) refreshCurrentCardPanel()
+  _renderPage(_shown.tab)
 }
 
 function updateOwnedCount() {
   const count = state.collShowWishlistOnly
     ? state.ALL_CARDS.filter(isWanted).length
     : state.ALL_CARDS.filter(isOwned).length
-  const el  = document.getElementById('totalOwnedCounter')
-  const el2 = document.getElementById('totalOwnedCounterGlobal')
-  if (el)  el.innerText  = count
-  if (el2) el2.innerText = count
+  document.getElementById('totalOwnedCounter').innerText = count
 }
 
 // ── Wire nav buttons ───────────────────────────────────────────────────────
 function wireNavButtons() {
-  // Mobile nav + rail nav
-  document.querySelectorAll('[data-page]').forEach(btn => {
-    btn.addEventListener('click', () => {
-      const page = btn.dataset.page
-      if (!page) return
-      // Tapping Players while a player is open closes detail
-      // Mobile: return early (history.back() in closeDetail handles navigation)
-      // Desktop: fall through so _commitPageSwitch fires page:changed and syncs search/title
-      if (page === 'players' && state.selectedPlayer) { closeDetail(); if (!isWideLayout()) return }
-      // Close player detail when leaving players page on non-three-pane layouts
-      if (page !== 'players' && state.selectedPlayer && (!isWideLayout() || !isThreePaneLayout())) closeDetail()
-      if (page === 'stats') history.pushState({ v: 'page', page: 'stats' }, '')
-      state.setCurrentPage(page)
-      _commitPageSwitch(page, PAGE_NAMES.indexOf(page))
-      _updateNavActive(page)
-      _updateFloatingFab(page)
-      _syncTopBarSearch(page)
-      if (page === 'collection') renderCollectionView()
-      if (page === 'graded')     renderGradedView()
-      if (page === 'stats')      renderStats({ animate: true })
-    })
+  document.querySelectorAll('button[data-page]').forEach(btn => {
+    btn.addEventListener('click', () => switchPage(btn.dataset.page))
   })
 
   // Wide FABs
@@ -434,7 +290,11 @@ function wireNavButtons() {
   document.getElementById('addCardDetailFab')?.addEventListener('click', () => openCardSearch('player'))
 
   // Back button in player detail
-  document.getElementById('detailSearchBackBtn')?.addEventListener('click', closeDetail)
+  document.getElementById('detailSearchBackBtn')?.addEventListener('click', () => {
+    // With a card open beside the list this still means "leave this player"
+    if (route.card) go({ tab: 'players' })
+    else closeLayer()
+  })
 }
 
 // ── Wire form buttons ──────────────────────────────────────────────────────
@@ -639,6 +499,8 @@ function wireFilterChips() {
   window._showCollectionFiltered = keys => {
     coll.set(keys)
     updateOwnedCount()
+    _stale.collection = true
+    document.getElementById('collectionScrollBody').scrollTop = 0
     switchPage('collection')
   }
 
