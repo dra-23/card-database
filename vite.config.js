@@ -19,10 +19,14 @@ export default defineConfig({
   },
   plugins: [
     VitePWA({
-      registerType: 'autoUpdate',
+      // A new version waits until you tap Update (src/components/update-bar.js)
+      registerType: 'prompt',
+      injectRegister: false,
       // manifest is in public/manifest.json — don't generate one
       manifest: false,
       workbox: {
+        // Start keeping photos on the very first visit
+        clientsClaim: true,
         // Keeps reduced copies of card photos on the phone
         importScripts: ['/photo-sw.js'],
         globIgnores: ['photo-sw.js'],

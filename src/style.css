@@ -1446,7 +1446,7 @@ button.cf2-photo { border: none; padding: 0; cursor: pointer; }
 .undo-bar {
   position: fixed; left: 50%; bottom: calc(96px + env(safe-area-inset-bottom));
   transform: translateX(-50%) translateY(16px); opacity: 0;
-  display: flex; align-items: center; gap: 4px; max-width: calc(100vw - 32px);
+  display: flex; align-items: center; gap: 4px; width: max-content; max-width: calc(100vw - 32px);
   padding: 6px 6px 6px 18px; border-radius: 16px;
   background: #2b2c31; color: #f1f1f4; box-shadow: 0 6px 24px rgba(0,0,0,0.28);
   font-family: 'Google Sans', sans-serif; font-size: 15px; font-weight: 500;
@@ -1471,6 +1471,16 @@ button.cf2-photo { border: none; padding: 0; cursor: pointer; }
 [data-theme="dark"] .undo-bar { background: #e6e7ee; color: #1b1c22; }
 [data-theme="dark"] .undo-bar-btn { color: #3d4fd6; }
 [data-theme="dark"] .undo-bar-btn:hover { background: rgba(0,0,0,0.06); }
+/* The update bar waits its turn: not over a form, a card or an Undo */
+body:is([data-card], :has(.sheet.open, .undo-bar.show:not(#update-bar))) #update-bar { opacity: 0; pointer-events: none; }
+@media (min-width: 840px) {
+  body[data-card]:not(:has(.sheet.open, .undo-bar.show:not(#update-bar))) #update-bar { opacity: 1; pointer-events: auto; }
+}
+@media (max-width: 359px) {
+  #update-bar { font-size: 14px; padding-left: 12px; gap: 0; }
+  #update-bar .undo-bar-text { padding-right: 4px; }
+  #update-bar .undo-bar-btn { padding: 0 8px; }
+}
 @media (min-width: 840px) { .undo-bar { bottom: calc(24px + env(safe-area-inset-bottom)); } }
 
 /* Registry sheet: pick which version of the card the pop is for */
