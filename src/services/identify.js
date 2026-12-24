@@ -1,7 +1,7 @@
 import * as state from '../state.js'
 import { cardsight } from '../cardsight.js'
 import { shrink } from '../photos.js'
-import { slabFields } from '../utils.js'
+import { slabFields, isOwned, isSold } from '../utils.js'
 
 // Recognising a card from a photo, and turning what Cardsight says about a
 // card into form fields (`prefill` for openCardForm).
@@ -71,4 +71,26 @@ async function _catalogPicture(id) {
     const type = meta.match(/:(.*?);/)[1]
     return new File([Uint8Array.from(atob(b64), c => c.charCodeAt(0))], 'card.jpg', { type })
   } catch { return null }
+}
+
+const words = s => new Set(plain(s).split(' ').filter(Boolean))
+const within = (a, b) => [...a].every(w => b.has(w))
+const cardNo = s => plain(String(s ?? '')).replaceAll(' ', '').replace(/^0+(?=.)/, '')
+
+/** Cards you already have that are this one: same player, year, number and set.
+ *  `same: false` when the set only partly matches ("Prizm" / "Prizm Silver"),
+ *  which can be another version of the card. Best match first. */
+export function findCopies({ Player, Year, Set: set, Number: no, Manufacturer }) {
+  const n = cardNo(no), year = String(Year || '').trim().slice(0, 4), name = plain(set), all = words(`${Manufacturer || ''} ${set || ''}`)
+  if (!Player || !year || !name || !n) return []
+  const rank = c => isOwned(c) ? 2 : isSold(c) ? 0 : 1
+  return state.ALL_CARDS
+    .filter(c => c.Player === Player && String(c.Year || '').trim().slice(0, 4) === year && cardNo(c.Number) === n && plain(c.Set))
+    .map(card => {
+      const theirs = words(`${card.Manufacturer || ''} ${card.Set}`)
+      const same = plain(card.Set) === name || (within(all, theirs) && within(theirs, all))
+      return { card, same, near: same || within(words(set), theirs) || within(words(card.Set), all) }
+    })
+    .filter(m => m.near)
+    .sort((a, b) => b.same - a.same || rank(b.card) - rank(a.card))
 }

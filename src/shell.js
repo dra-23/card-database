@@ -118,7 +118,7 @@ function appShellHTML() {
               <div class="page-head">
                 <div class="top-bar">
                   <span class="brand">Players</span>
-                  <div class="total-count-pill" id="totalOwnedCounter">–</div>
+                  <div class="total-count-pill total-count-words" id="totalOwnedCounter">–</div>
                   <button class="top-bar-icon-btn" data-page="stats" aria-label="Profile">
                     <span class="material-symbols-outlined">person</span>
                   </button>
@@ -294,13 +294,13 @@ function appShellHTML() {
 <nav id="nav-bar" aria-label="Main">
   <div id="nav-indicator"></div>
   <button class="nav-item active" id="nav-players"    data-page="players" aria-label="Players">
-    <span class="material-symbols-outlined">cards_stack</span>
+    <span class="material-symbols-outlined">cards_stack</span><span class="nav-label">Players</span>
   </button>
   <button class="nav-item" id="nav-collection" data-page="collection" aria-label="Collection">
-    <span class="material-symbols-outlined">inventory_2</span>
+    <span class="material-symbols-outlined">inventory_2</span><span class="nav-label">Collection</span>
   </button>
   <button class="nav-item" id="nav-graded"    data-page="graded" aria-label="Graded">
-    <span class="material-symbols-outlined">g_mobiledata_badge</span>
+    <span class="material-symbols-outlined">g_mobiledata_badge</span><span class="nav-label">Graded</span>
   </button>
   <button id="nav-fab" aria-label="Add">
     <span class="material-symbols-outlined" style="font-size:24px;">add</span>
@@ -466,6 +466,11 @@ function appShellHTML() {
     <div class="cf2-pics">
       <div class="cf2-chips" id="f_pics" role="group" aria-label="Picture to use" style="display:none;"></div>
       <span class="cf2-photo-hint" id="f_pics_note" style="display:none;"></span>
+    </div>
+    <div class="cf2-have" id="f_have" role="status" style="display:none;">
+      <img id="f_have_img" alt="">
+      <div class="cf2-have-text"><strong id="f_have_title"></strong><span id="f_have_sub"></span></div>
+      <button type="button" class="cf2-have-view" id="f_have_view">View</button>
     </div>
 
     <div class="cf2-section">

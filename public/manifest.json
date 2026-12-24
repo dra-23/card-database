@@ -25,5 +25,31 @@
   "display": "standalone",
   "background_color": "#c2caf0",
   "theme_color": "#c2caf0",
-  "orientation": "any"
+  "orientation": "any",
+  "shortcuts": [
+    {
+      "name": "Scan a card",
+      "short_name": "Scan",
+      "url": "/?go=scan#/collection",
+      "icons": [
+        {
+          "src": "/shortcut-scan.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "Search your cards",
+      "short_name": "Search",
+      "url": "/?go=search#/collection",
+      "icons": [
+        {
+          "src": "/shortcut-search.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    }
+  ]
 }

@@ -1,21 +1,23 @@
 import { db, doc, setDoc } from '../firebase.js'
 import * as state from '../state.js'
-import { photo, isOwned, isSold, escapeAttr, vibrate, imgPh, registryUrl as certUrl, labelTierName, popAge } from '../utils.js'
+import { photo, shownPhoto, getCleanImg, isOwned, isSold, escapeAttr, vibrate, imgPh, registryUrl as certUrl, labelTierName, popAge } from '../utils.js'
 import { markCardSold, unmarkCardSold } from './sold-prompt.js'
 import { promptPrice } from './price-prompt.js'
 import { promptNotes } from './notes-prompt.js'
 import { go } from '../router.js'
+import { shrink } from '../photos.js'
+import { photoFile } from '../services/clean-photo.js'
 import { openCardForm } from './card-form.js'
 import { priceCard, savedMarketValue, findCardsightMatch, needsAutoPrice, lastChecked, isBudgetError } from '../services/market-value.js'
 import { openCardsightLink } from './cardsight-link.js'
 
 // ── Icons (inline, currentColor so they theme for free) ───────────────────
 const ICON_KEBAB    = `<svg width="17" height="17" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="5" r="1.8" fill="currentColor"></circle><circle cx="12" cy="12" r="1.8" fill="currentColor"></circle><circle cx="12" cy="19" r="1.8" fill="currentColor"></circle></svg>`
-const ICON_ZOOM      = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"></circle><line x1="20" y1="20" x2="15.3" y2="15.3"></line></svg>`
+const ICON_ZOOM      = `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"></circle><line x1="20" y1="20" x2="15.3" y2="15.3"></line></svg>`
 const ICON_CHECK     = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"></path></svg>`
 const ICON_STAR      = `<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M12 3.5l2.6 5.6 6.1.6-4.6 4.1 1.3 6-5.4-3.1-5.4 3.1 1.3-6-4.6-4.1 6.1-.6z"></path></svg>`
 const ICON_SHARE     = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="12" r="2.1"></circle><circle cx="17" cy="6" r="2.1"></circle><circle cx="17" cy="18" r="2.1"></circle><line x1="8" y1="10.8" x2="15" y2="7.2"></line><line x1="8" y1="13.2" x2="15" y2="16.8"></line></svg>`
-const ICON_PENCIL    = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"></path><path d="M16.5 3.5a2.1 2.1 0 013 3L7 19l-4 1 1-4z"></path></svg>`
+const ICON_PENCIL    = `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"></path><path d="M16.5 3.5a2.1 2.1 0 013 3L7 19l-4 1 1-4z"></path></svg>`
 const ICON_ARROW     = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 17L17 7"></path><path d="M8 7h9v9"></path></svg>`
 const ICON_REFRESH   = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 10-2.3 5.7"></path><path d="M20 5v6h-6"></path></svg>`
 const ICON_LINK      = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 007.5.5l3-3a5 5 0 00-7-7l-1.7 1.7"></path><path d="M14 11a5 5 0 00-7.5-.5l-3 3a5 5 0 007 7l1.7-1.7"></path></svg>`
@@ -46,13 +48,36 @@ function _showToast(msg) {
   setTimeout(() => { el.classList.remove('show'); setTimeout(() => el.remove(), 250) }, 1600)
 }
 
+// The card's picture as a JPEG: chat apps turn a WebP into a sticker. Kept, so
+// that a second tap can share it at once.
+let _shot = { url: null, file: null }
+async function _sharePicture(card, name) {
+  const url = getCleanImg(card[shownPhoto(card)])
+  if (!url || !navigator.canShare) return null
+  if (_shot.url !== url) {
+    const img = await shrink(await photoFile(photo(url, 'large')), 1600, { jpeg: true })
+    const file = new File([img], `${name.replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '') || 'card'}.jpg`, { type: 'image/jpeg' })
+    if (img.type !== 'image/jpeg' || !navigator.canShare({ files: [file] })) return null
+    _shot = { url, file }
+  }
+  return _shot.file
+}
+
 async function _handleShare(card, playerName) {
   const parts = [card.Year, card.Set, card.Number ? `#${card.Number}` : ''].filter(Boolean)
   const text  = [playerName, parts.join(' ')].filter(Boolean).join(' — ')
   const url   = card['Card Information'] || ''
   try {
     if (navigator.share) {
-      await navigator.share({ title: playerName || 'Card', text, ...(url ? { url } : {}) })
+      const words = { title: playerName || 'Card', text, ...(url ? { url } : {}) }
+      // A share has to follow its tap within a few seconds: don't wait longer
+      const file = await Promise.race([_sharePicture(card, text), new Promise(r => setTimeout(r, 3000))]).catch(() => null)
+      try {
+        await navigator.share(file ? { ...words, files: [file] } : words)
+      } catch (e) {
+        if (e?.name !== 'NotAllowedError') throw e
+        _showToast('Ready. Tap Share again')
+      }
     } else if (navigator.clipboard) {
       await navigator.clipboard.writeText(url ? `${text}\n${url}` : text)
       _showToast('Copied to clipboard')

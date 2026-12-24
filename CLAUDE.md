@@ -145,6 +145,7 @@ transition: box-shadow 0.25s cubic-bezier(0.2,0,0,1), transform 0.25s cubic-bezi
 - CardMagic (`cleanPhoto()` in `services/clean-photo.js`) is one call per photo and wants the original file, not a shrunk one. It's skipped when the photo has several cards (they come back as a zip). Slabs come back whole. Saved cards: "Clean up photo" in the card's menu, with Undo.
 - A player who isn't in the collection is created with the card ("New player…" in the Player list). Names are matched with `findPlayer()`, which ignores accents, case and punctuation.
 - Team lists the teams the player already has, plus "New team…" (typed in `f_newteam`, suggesting teams from every card) and "No team". Read it with `_team()`, not from the select.
+- "You already have this card": `findCopies()` in `services/identify.js` compares player, year, number and set as the form is filled in (new cards only). A set that only partly matches says "may", since it can be another version.
 - "Add & next" reads the form, closes it, saves in the background and starts the next card the same way. It opens the camera inside the tap: don't `await` anything before `next()` in `saveCard()`.
 
 ---
@@ -188,6 +189,9 @@ Long-press on any card row calls `window._openBadgePicker(cardId)`. Sheet (`#bad
 ### Undo bar
 `showUndo(message, onUndo)` from `components/undo-bar.js` after reversible changes: mark sold / edit sale / remove sale (restores the previous sale fields) and delete card (re-creates the document from the copy in `state.ALL_CARDS`). Removing a sale has no confirm dialog because the undo bar covers it.
 
+### Home screen shortcuts
+`shortcuts` in `public/manifest.json` open `/?go=scan` or `/?go=search`, handled at the end of `startApp()`. Scan opens the add sheet: a browser only opens the camera from a tap.
+
 ### Same-set preview in card detail
 Bottom of card detail shows other cards from same Year + Set + Sport. Tapping uses `handleCardTap(id, ctx)`.
 
@@ -207,6 +211,7 @@ CardsightId (string), PSACert, PSAPop,
 Sold (bool), SoldPrice (string), SoldDate (YYYY-MM-DD),
 PSAPopHigher (number), PSAPopAt (ms timestamp), PSAImage/PSAImageBack (slab photos: uploaded on the registry sheet to Storage `slabs/`, or legacy PSA scans), PSAGrade (legacy),
 Subgrades ({centering, corners, edges, surface}), LabelTier ('black' | 'gold'), AutoGrade, GradeQualifier,
+Added (ms timestamp: when the card was added; cards from before Dec 2026 don't have it),
 PopVariant ('base' | Cardsight parallel id: version picked for the pop lookup)
 ```
 Pop fields keep their `PSA` prefix but hold whichever company's pop (from Cardsight). PSA's free cert API was discontinued in Oct 2026 (paid tiers from $179/yr), so the app no longer calls it; the cert is checked on the grader's website via `registryUrl()` in `utils.js`.

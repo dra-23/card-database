@@ -65,6 +65,8 @@ export function renderCollectionView({ keepPlace = false } = {}) {
     cards.sort(byMetric(gainOf))
   } else if (sortBy === 'paid') {
     cards.sort(byMetric(paidOf))
+  } else if (sortBy === 'added') {
+    cards.sort(byMetric(c => c.Added || null))
   } else if (sortBy === 'sport') {
     cards.sort((a, b) => {
       const sA = (a.Sport || '').toLowerCase(), sB = (b.Sport || '').toLowerCase()
@@ -99,7 +101,8 @@ export function renderCollectionView({ keepPlace = false } = {}) {
     } else if (sortBy === 'paid') {
       const p = paidOf(c)
       key = p == null ? 'No purchase price' : (VALUE_BANDS.find(([min]) => p >= min) || VALUE_BANDS[VALUE_BANDS.length - 1])[1]
-    } else if (sortBy === 'sport') key = c.Sport || '(Unknown Sport)'
+    } else if (sortBy === 'added') key = addedWhen(c.Added)
+    else if (sortBy === 'sport') key = c.Sport || '(Unknown Sport)'
     else if (sortBy === 'set') key = c.Set || '(Unknown Set)'
     else key = c.Year?.toString() || 'Unknown'
     if (!groups.has(key)) groups.set(key, [])
@@ -123,7 +126,7 @@ export function renderCollectionView({ keepPlace = false } = {}) {
     const group = { key, head: heading(key, cards.length), cards }
     // Sport and Set are split by year inside each group; money sorts keep
     // their high-to-low order instead
-    if (sortBy !== 'year' && !rowMoney) {
+    if (sortBy !== 'year' && sortBy !== 'added' && !rowMoney) {
       const years = new Map()
       cards.forEach(c => {
         const year = c.Year?.toString() || 'Unknown'
@@ -134,6 +137,14 @@ export function renderCollectionView({ keepPlace = false } = {}) {
     }
     return group
   }), { reset: !keepPlace, extra: c => `${rowMoney || ''}|${state.playerName(c)}` })
+}
+
+// Kept since December 2026; cards from before then have no date
+function addedWhen(ms) {
+  if (!ms) return 'Added earlier'
+  const days = (Date.now() - ms) / 86_400_000
+  return days < 7 ? 'Last 7 days' : days < 30 ? 'Last 30 days'
+    : new Date(ms).toLocaleDateString(undefined, { month: 'long', year: 'numeric' })
 }
 
 const VALUE_BANDS = [[1000, '$1,000+'], [250, '$250 – $999'], [100, '$100 – $249'], [25, '$25 – $99'], [-Infinity, 'Under $25']]

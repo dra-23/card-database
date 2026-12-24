@@ -31,11 +31,11 @@ async function store(mode, run) {
 const keyOf = (col, id, field) => `${col}/${id}/${field}`
 
 // ── Shrinking ──────────────────────────────────────────────────────────────
-export async function shrink(file, maxSide = 1600) {
+export async function shrink(file, maxSide = 1600, { jpeg = false } = {}) {
   try {
     const bmp = await createImageBitmap(file)
     const scale = Math.min(1, maxSide / Math.max(bmp.width, bmp.height))
-    if (scale === 1 && file.size < 700_000) return file
+    if (!jpeg && scale === 1 && file.size < 700_000) return file
     const canvas = document.createElement('canvas')
     canvas.width = Math.round(bmp.width * scale)
     canvas.height = Math.round(bmp.height * scale)
@@ -46,7 +46,7 @@ export async function shrink(file, maxSide = 1600) {
     g.drawImage(bmp, 0, 0, canvas.width, canvas.height)
     bmp.close()
     const small = await new Promise(r => canvas.toBlob(r, 'image/jpeg', 0.86))
-    return small && small.size < file.size ? small : file
+    return small && (jpeg || small.size < file.size) ? small : file
   } catch { return file } // a format this browser can't open: send it as it is
 }
 
