@@ -2,7 +2,9 @@
 // Everything already on the phone keeps working; saves are sent later.
 let _hide = null
 
-function note(icon, text) {
+export const hideNote = () => document.getElementById('offline-note')?.classList.remove('show')
+
+export function note(icon, text, ms = 5000) {
   let el = document.getElementById('offline-note')
   if (!el) {
     el = document.createElement('div')
@@ -10,10 +12,10 @@ function note(icon, text) {
     el.setAttribute('role', 'status')
     document.body.appendChild(el)
   }
-  el.innerHTML = `<span class="material-symbols-outlined">${icon}</span>${text}`
+  el.innerHTML = `<span class="material-symbols-outlined${icon === 'progress_activity' ? ' cf2-spin' : ''}">${icon}</span>${text}`
   requestAnimationFrame(() => el.classList.add('show'))
   clearTimeout(_hide)
-  _hide = setTimeout(() => el.classList.remove('show'), 5000)
+  _hide = setTimeout(() => el.classList.remove('show'), ms)
 }
 
 export function initOffline() {

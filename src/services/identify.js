@@ -24,6 +24,9 @@ export async function identifyPhoto(file) {
   return cardsight.identify.card(small instanceof File ? small : new File([small], 'card.jpg', { type: small.type }))
 }
 
+/** How many cards are in the photo that was identified */
+export const cardCount = data => Math.max(data?.detectedCount || 0, data?.detections?.length || 0)
+
 /** `card`: from a photo, a suggestion or the catalog. `grading`: the slab label */
 export function cardPrefill(card, grading) {
   const tags = (card.attributes || []).map(a => String(a).toLowerCase())
@@ -50,15 +53,22 @@ export function cardPrefill(card, grading) {
   }
 }
 
-/** The catalog's picture of a card: { file, preview }, or null */
-export async function catalogPicture(id) {
-  if (!id) return null
+/** The catalog's picture of a card as a File, or null. The last one is kept:
+ *  going back to the matches and picking the same card asks for it again. */
+let _last = { id: null }
+export function catalogPicture(id) {
+  if (_last.id !== id) {
+    const now = _last = { id, file: _catalogPicture(id) }
+    now.file.then(f => { if (!f) now.id = null })
+  }
+  return _last.file
+}
+async function _catalogPicture(id) {
   try {
     const { data } = await cardsight.images.getCard(id, { format: 'json' })
     if (!data?.data) return null
     const [meta, b64] = data.data.split(',')
     const type = meta.match(/:(.*?);/)[1]
-    const file = new File([Uint8Array.from(atob(b64), c => c.charCodeAt(0))], 'card.jpg', { type })
-    return { file, preview: data.data }
+    return new File([Uint8Array.from(atob(b64), c => c.charCodeAt(0))], 'card.jpg', { type })
   } catch { return null }
 }

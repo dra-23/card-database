@@ -4,7 +4,7 @@ import { auth } from './firebase.js'
 // which holds the API key server-side — anything read from a VITE_ env var is
 // baked into the public JS bundle. Mirrors the subset of the cardsightai SDK
 // the app uses, with the same { data, error } return shape.
-async function call(path, { method = 'GET', query, body } = {}) {
+async function call(path, { method = 'GET', query, body, blob = false } = {}) {
   try {
     const token = await auth.currentUser?.getIdToken()
     if (!token) return { data: null, error: new Error('Not signed in') }
@@ -14,6 +14,7 @@ async function call(path, { method = 'GET', query, body } = {}) {
       headers: { Authorization: `Bearer ${token}` },
       body,
     })
+    if (blob && res.ok) return { data: await res.blob(), error: null }
     const data = await res.json().catch(() => null)
     if (!res.ok) return { data: null, error: data || new Error(`Cardsight request failed (${res.status})`) }
     return { data, error: null }
@@ -38,6 +39,14 @@ export const cardsight = {
   population: {
     // Graded population across grading companies, split by base / parallel
     card: (cardId, params) => call(`/v1/population/card/${encodeURIComponent(cardId)}`, { query: params }),
+  },
+  cardMagic: {
+    // data is a Blob: an image, or a zip when the photo has several cards
+    process: (file, params) => {
+      const form = new FormData()
+      form.append('image', file)
+      return call('/v1/cardmagic/process', { method: 'POST', body: form, query: params, blob: true })
+    },
   },
   identify: {
     // { slabOnly: true } reads just the slab label (company, grade, cert,

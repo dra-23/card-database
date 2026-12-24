@@ -3,7 +3,8 @@ import { savePhoto } from '../photos.js'
 import * as state from '../state.js'
 import { isOwned, getCleanImg, syncChoice } from '../utils.js'
 import { openSheet, closeAllForms } from '../gestures.js'
-import { identifyPhoto, cardPrefill, findPlayer } from '../services/identify.js'
+import { identifyPhoto, cardPrefill, findPlayer, catalogPicture, cardCount } from '../services/identify.js'
+import { cleanPhoto } from '../services/clean-photo.js'
 import { showUndo } from './undo-bar.js'
 
 // Photo button + AI status line beside the thumbnail
@@ -30,12 +31,13 @@ function _setPhotoStatus(status, note = '') {
 }
 
 async function _identifyAndPrefill(file) {
-  const form = _formNo
+  const form = _formNo, pics = _pics
   _setPhotoStatus('identifying')
   _pendingSlab = null
   const { data, error } = await identifyPhoto(file).catch(error => ({ error }))
-  if (form !== _formNo) return // another card's form by now
+  if (form !== _formNo || pics !== _pics) return // another card or photo by now
   const found = data?.detections?.[0]
+  offerPictures({ clean: cardCount(data) > 1 ? null : () => cleanPhoto(file), catalogId: found?.card?.id })
   if (error || !found) {
     _setPhotoStatus('nomatch', error?.error === 'budget' ? 'Monthly AI limit reached' : '')
     return
@@ -266,8 +268,6 @@ function attachSuggest(inputId, listId, rawValues) {
 // ── The form being filled in ───────────────────────────────────────────────
 let _formNo              = 0     // which opening of the form this is
 let _newId               = null  // id the new card will have, kept if a save is retried
-let _pendingImageFile    = null  // photo from the scan sheet, or the catalog's picture
-let _pendingPicture      = null  // promise of the catalog's picture, still on its way
 let _pendingCardsightId  = null
 let _pendingSlab         = null  // { company, fields } read from a slab photo
 let _onNotThis           = null  // back to the other matches
@@ -277,6 +277,91 @@ function _showPreview(src) {
   img.src = src || ''
   img.style.display = src ? 'block' : 'none'
   document.getElementById('previewPlaceholder').style.display = src ? 'none' : ''
+}
+
+// ── Which picture ──────────────────────────────────────────────────────────
+// Up to three to choose from: the photo cleaned up (CardMagic), the photo as
+// taken, and the catalog's. Yours shows first; the best one that can be had
+// replaces it when ready, unless you tapped one yourself. Nothing waits: a card
+// saved before then gets its picture afterwards.
+const PIC_NAMES = { clean: 'Cleaned up', mine: 'My photo', catalog: 'Catalog' }
+let _pics = {}         // name → { file, preview } once here, { get } until then
+let _pic = null        // the one showing
+let _wanted = null     // promise of the one to use, while it's on its way
+let _byHand = false
+
+function _resetPictures() {
+  for (const p of Object.values(_pics)) if (p.preview) URL.revokeObjectURL(p.preview)
+  _pics = {}; _pic = null; _wanted = null; _byHand = false
+  _paintPictures()
+}
+
+function _setMine(file) {
+  _resetPictures()
+  _pics.mine = { file, preview: URL.createObjectURL(file) }
+  _pic = 'mine'
+  _paintPictures()
+}
+
+/** `clean`: function that makes the clean one. `auto`: fetch one without being asked */
+function offerPictures({ clean, catalogId, auto = true }) {
+  const pics = _pics
+  if (clean) pics.clean = { get: clean }
+  if (catalogId) pics.catalog = { get: () => catalogPicture(catalogId).then(p => p || Promise.reject(new Error('The catalog has no picture of this card'))) }
+  if (auto && !_byHand) {
+    // The catalog's is only fetched if cleaning up didn't work
+    const best = _wanted = _load(pics, 'clean').catch(() => _load(pics, 'catalog')).catch(() => null)
+    best.then(p => {
+      if (pics !== _pics || _wanted !== best) return
+      _wanted = null
+      if (p) _pic = p.name
+      _paintPictures()
+    })
+  }
+  _paintPictures()
+}
+
+// Fetched once, however often it's asked for
+function _load(pics, name) {
+  const p = pics[name]
+  if (!p) return Promise.reject(new Error('Not available'))
+  return p.loading ||= p.file ? Promise.resolve(p) : p.get().then(
+    file => Object.assign(p, { name, file, preview: pics === _pics ? URL.createObjectURL(file) : null }),
+    e => { p.failed = e.message; throw e },
+  ).finally(() => { if (pics === _pics) _paintPictures() })
+}
+
+function _choosePicture(name) {
+  const pics = _pics
+  _byHand = true
+  _pic = name
+  const it = _load(pics, name)
+  const mine = _wanted = pics[name].file ? null : it.catch(() => null)
+  it.catch(() => { if (pics === _pics && _pic === name) _pic = pics.mine ? 'mine' : null })
+    .then(() => { if (pics !== _pics) return; if (_wanted === mine) _wanted = null; _paintPictures() })
+  _paintPictures()
+}
+
+function _paintPictures() {
+  const row = document.getElementById('f_pics'), names = Object.keys(PIC_NAMES).filter(n => _pics[n])
+  row.style.display = names.length > 1 ? '' : 'none'
+  row.replaceChildren(...names.map(name => {
+    const p = _pics[name], b = document.createElement('button')
+    b.type = 'button'
+    b.className = `cf2-chip${_pic === name ? ' on' : ''}`
+    b.dataset.pic = name
+    b.setAttribute('aria-pressed', _pic === name)
+    b.disabled = !!p.failed
+    b.textContent = PIC_NAMES[name]
+    if (p.loading && !p.file && !p.failed) b.insertAdjacentHTML('afterbegin', '<span class="material-symbols-outlined cf2-spin">progress_activity</span>')
+    b.onclick = () => _choosePicture(name)
+    return b
+  }))
+  const note = document.getElementById('f_pics_note'), why = _pics.clean?.failed || _pics.catalog?.failed
+  note.textContent = why ? `${why}.` : ''
+  note.style.display = why ? '' : 'none'
+  const show = _pics[_pic]?.preview || _pics.mine?.preview
+  if (show && document.getElementById('f_imagePreview').getAttribute('src') !== show) _showPreview(show)
 }
 
 // ── Open card form (add or edit) ───────────────────────────────────────────
@@ -312,6 +397,7 @@ export function openCardForm(cardId = null, formCtx = null, prefill = null) {
 
   // Photo always starts from this card's own image (or none) — never a
   // leftover preview from the last card opened
+  _resetPictures()
   _showPreview(editCard ? getCleanImg(editCard['App Image']) : '')
   document.getElementById('f_fileInput').value = ''
 
@@ -358,29 +444,13 @@ export function openCardForm(cardId = null, formCtx = null, prefill = null) {
     setFormFlag('mem', false); setFormFlag('numbered', false)
     document.getElementById('f_serialnumber').value = ''
     _newId              = doc(collection(db, 'Cards')).id
-    _pendingImageFile   = null
-    _pendingPicture     = null
     _pendingCardsightId = null
     _pendingSlab        = null
 
     if (prefill) {
       _applyPrefill(prefill)
-      if (prefill.imageFile) {
-        _pendingImageFile = prefill.imageFile
-        _showPreview(prefill.imagePreview)
-      }
-      // The catalog's picture takes over when it arrives; nothing waits for it
-      if (prefill.picture) {
-        const form = _formNo
-        _pendingPicture = prefill.picture
-        prefill.picture.then(pic => {
-          if (form !== _formNo) return
-          _pendingPicture = null
-          if (!pic || document.getElementById('f_fileInput').files[0]) return
-          _pendingImageFile = pic.file
-          _showPreview(pic.preview)
-        })
-      }
+      if (prefill.photo) _setMine(prefill.photo)
+      if (prefill.pictures) offerPictures(prefill.pictures)
     }
   }
   _onNotThis = prefill?.onNotThis || null
@@ -405,7 +475,6 @@ function _readForm() {
     player = known ? known.id : name.replaceAll('/', '-') // an id can't hold a slash
     if (!known) newPlayer = { Player: name, Sport: val('f_sport') }
   }
-  const chosen = document.getElementById('f_fileInput').files[0]
   const card = {
     Player:             player,
     Year:               val('f_year'),
@@ -433,20 +502,20 @@ function _readForm() {
   }
   return {
     id: id || _newId, card, newPlayer,
-    file: chosen || (id ? null : _pendingImageFile),
-    picture: id || chosen ? null : _pendingPicture,
+    file: _pics[_pic]?.file || _pics.mine?.file,
+    later: _wanted,
   }
 }
 
-async function _save({ id, card, newPlayer, file, picture }) {
+async function _save({ id, card, newPlayer, file, later }) {
   // The photo uploads in the background and fills in 'App Image' when done
   if (file) await savePhoto('Cards', id, 'App Image', 'cards', file)
   await Promise.all([
     newPlayer && setDoc(doc(db, 'Players', card.Player), newPlayer, { merge: true }),
     setDoc(doc(db, 'Cards', id), card, { merge: true }),
   ])
-  // Saved before the catalog's picture arrived: swap it in when it does
-  picture?.then(pic => pic && savePhoto('Cards', id, 'App Image', 'cards', pic.file)).catch(e => console.error('Picture:', e))
+  // Saved before the chosen picture was ready: swap it in when it is
+  later?.then(pic => pic && savePhoto('Cards', id, 'App Image', 'cards', pic.file)).catch(e => console.error('Picture:', e))
 }
 
 /** `next({ name, card })`: go on to the next card straight away, called within
@@ -499,16 +568,12 @@ export function handleFileSelect(input) {
   const file = input.files[0]
   if (!file) return
 
-  const reader = new FileReader()
-  reader.onload = e => {
-    _showPreview(e.target.result)
-    if (!_identifying) _setPhotoStatus('idle')
-  }
-  reader.readAsDataURL(file)
+  _setMine(file)
+  if (!_identifying) _setPhotoStatus('idle')
 
   // Auto-identify only when adding a new card
   if (!document.getElementById('f_cardId').value) {
     _identifying = true
     _identifyAndPrefill(file).finally(() => { _identifying = false })
-  }
+  } else offerPictures({ clean: () => cleanPhoto(file), auto: false }) // on tapping "Cleaned up"
 }

@@ -23,6 +23,7 @@ const CARDSIGHT_ALLOWED = [
   { method: 'GET',  path: /^\/v1\/images\/cards\/[\w-]+$/ },
   { method: 'GET',  path: /^\/v1\/population\/card\/[\w-]+$/ },
   { method: 'POST', path: /^\/v1\/identify\/card$/ },
+  { method: 'POST', path: /^\/v1\/cardmagic\/process$/ },
 ]
 
 // ── Monthly call budget ─────────────────────────────────────────────────────
@@ -50,6 +51,7 @@ function periodKey(resetDay, now = new Date()) {
 
 const callKind = path =>
   path.startsWith('/v1/identify') ? 'identify'
+  : path.startsWith('/v1/cardmagic') ? 'cardmagic'
   : path.startsWith('/v1/images') ? 'images'
   : path === '/v1/pricing/search' ? 'salesSearch'
   : path.startsWith('/v1/pricing') ? 'pricing'
@@ -109,7 +111,7 @@ exports.cardsight = onRequest({ region: 'us-central1', maxInstances: 5, secrets:
   const headers = { 'X-API-Key': CARDSIGHT_API_KEY.value() }
   const init = { method: req.method, headers }
   if (req.method === 'POST') {
-    // Multipart image upload for identify — forwarded byte-for-byte.
+    // Multipart image upload (identify, cardmagic) — forwarded byte-for-byte.
     headers['Content-Type'] = req.headers['content-type']
     init.body = req.rawBody
   }

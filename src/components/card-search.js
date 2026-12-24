@@ -1,11 +1,12 @@
 import { cardsight } from '../cardsight.js'
 import { openCardForm } from './card-form.js'
 import { openSheet, closeSheet } from '../gestures.js'
-import { identifyPhoto, cardPrefill, catalogPicture } from '../services/identify.js'
+import { identifyPhoto, cardPrefill, cardCount } from '../services/identify.js'
+import { cleanPhoto } from '../services/clean-photo.js'
 import { escapeAttr } from '../utils.js'
 
 let _ctx = null
-let _scan = null    // the photo being identified: { file, url, grading }
+let _scan = null    // the photo being identified: { file, url, grading, many }
 let _via = 'manual' // how the last card was found, so "Add & next" does the same
 let _input = 'cs_fileInput'
 
@@ -129,11 +130,10 @@ async function _selectSearchResult(r) {
   _via = 'search'
   if (!r.id) { _openWithPrefill(cardPrefill(r)); return }
   _setStatus('Fetching card details…')
-  const picture = catalogPicture(r.id)
   const { data } = await cardsight.catalog.cards.get(r.id).catch(() => ({}))
   _setStatus('')
   if (!_isOpen()) return
-  _openWithPrefill({ ...cardPrefill({ ...r, year: '', manufacturer: '', ...data }), picture })
+  _openWithPrefill({ ...cardPrefill({ ...r, year: '', manufacturer: '', ...data }), pictures: { catalogId: r.id } })
 }
 
 // ── Scan / identify ────────────────────────────────────────────────────────
@@ -153,6 +153,7 @@ export async function doCardScan(file) {
   if (scan !== _scan || !_isOpen()) return // closed, or another photo since
 
   const found = data?.detections || []
+  scan.many = cardCount(data) > 1
   // A slab whose card wasn't recognised comes back with only its label
   const top = found.find(d => d.card?.name) || found[0]
   if (error || !top) {
@@ -206,13 +207,14 @@ function _renderScanResults(top) {
 }
 
 function _use(card, grading) {
+  const scan = _scan
   _openWithPrefill({
     ...cardPrefill(card, grading),
-    imageFile:    _scan.file,
-    imagePreview: _scan.url,
-    picture:      card.id ? catalogPicture(card.id) : null,
+    photo:     _scan.file,
+    // Cleaned up once per photo, also when you go back and pick another match
+    pictures:  { clean: _scan.many ? null : () => scan.clean ||= cleanPhoto(scan.file), catalogId: card.id },
     // Back to the matches as they were
-    onNotThis:    card.name ? () => openSheet('cardSearchSheet') : null,
+    onNotThis: card.name ? () => openSheet('cardSearchSheet') : null,
   })
 }
 

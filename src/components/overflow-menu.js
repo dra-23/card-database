@@ -1,10 +1,12 @@
 import { db, doc, setDoc, deleteDoc } from '../firebase.js'
-import { savePhoto } from '../photos.js'
+import { savePhoto, dropPhoto } from '../photos.js'
+import { cleanPhoto, photoFile } from '../services/clean-photo.js'
+import { note, hideNote } from './offline.js'
 import * as state from '../state.js'
 import { closeLayer } from '../router.js'
 import { openCardForm } from './card-form.js'
 import { markCardSold, unmarkCardSold } from './sold-prompt.js'
-import { isSold } from '../utils.js'
+import { isSold, getCleanImg } from '../utils.js'
 import { showUndo } from './undo-bar.js'
 
 let _activeCardId = null
@@ -21,6 +23,10 @@ export function createOverflowMenu() {
     <button class="overflow-menu-item" id="omChangeImage">
       <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><path d="M21 19V5c0-1.1-.9-2-2-2H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2zM8.5 13.5l2.5 3.01L14.5 12l4.5 6H5l3.5-4.5z"/></svg>
       Change Image
+    </button>
+    <button class="overflow-menu-item" id="omCleanPhoto">
+      <span class="material-symbols-outlined" style="font-size:20px">auto_fix_high</span>
+      Clean up photo
     </button>
     <button class="overflow-menu-item" id="omSold">
       <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><path d="M21.41 11.58l-9-9C12.05 2.22 11.55 2 11 2H4c-1.1 0-2 .9-2 2v7c0 .55.22 1.05.59 1.42l9 9c.36.36.86.58 1.41.58s1.05-.22 1.41-.59l7-7c.37-.36.59-.86.59-1.41s-.23-1.06-.59-1.42zM5.5 7C4.67 7 4 6.33 4 5.5S4.67 4 5.5 4 7 4.67 7 5.5 6.33 7 5.5 7z"/></svg>
@@ -51,6 +57,10 @@ export function createOverflowMenu() {
     await savePhoto('Cards', _activeCardId, 'App Image', 'cards', file)
   })
 
+  document.getElementById('omCleanPhoto').addEventListener('click', () => {
+    closeMenu(); cleanSavedPhoto(_activeCardId)
+  })
+
   document.getElementById('omSold').addEventListener('click', () => {
     const id = _activeCardId
     closeMenu()
@@ -68,6 +78,34 @@ export function createOverflowMenu() {
   document.addEventListener('pointerdown', e => {
     if (popup.classList.contains('open') && !popup.contains(e.target)) closeMenu()
   })
+}
+
+// The picture the card is shown with: a slab photo if there is one
+const shownPhoto = card => ['PSAImage', 'PSAImageBack', 'App Image'].find(f => getCleanImg(card?.[f]))
+
+let _cleaning = false
+async function cleanSavedPhoto(id) {
+  const card = state.ALL_CARDS.find(c => c.id === id), field = shownPhoto(card)
+  if (!field || _cleaning) return
+  _cleaning = true
+  const folder = field === 'App Image' ? 'cards' : 'slabs', before = card[field]
+  note('progress_activity', 'Cleaning up the photo…', 90_000)
+  try {
+    const original = await photoFile(getCleanImg(before))
+    const file = await cleanPhoto(original)
+    hideNote()
+    // Deleted, or given another photo meanwhile
+    if (state.ALL_CARDS.find(c => c.id === id)?.[field] !== before) return
+    await savePhoto('Cards', id, field, folder, file)
+    showUndo('Photo cleaned up', async () => {
+      if (before.startsWith('blob:')) return savePhoto('Cards', id, field, folder, original)
+      await dropPhoto('Cards', id, field)
+      await setDoc(doc(db, 'Cards', id), { [field]: before }, { merge: true })
+    }, { timeout: 12_000 })
+  } catch (e) {
+    console.error('Clean up:', e)
+    note('error', e instanceof TypeError ? "Couldn't load the photo" : e.message)
+  } finally { _cleaning = false }
 }
 
 export function showDeleteConfirm(cardId) {
@@ -117,8 +155,9 @@ export function openRowMenu(cardId, anchorBtn, clientX, clientY) {
 
   const popup = document.getElementById('overflowMenuPopup')
   const popupW = 220
-  const popupH = 200 // Edit, Change Image, Sold, divider, Delete
+  const popupH = 248 // Edit, Change Image, Clean up, Sold, divider, Delete
   const card = state.ALL_CARDS.find(c => c.id === cardId)
+  document.getElementById('omCleanPhoto').style.display = shownPhoto(card) ? '' : 'none'
   const soldLabel = document.getElementById('omSoldLabel')
   if (soldLabel) soldLabel.textContent = card && isSold(card) ? 'Undo Sold' : 'Mark as Sold'
   let left, top
