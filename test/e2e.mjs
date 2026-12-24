@@ -32,7 +32,7 @@ async function open(width, height, hash = '', { offline = false, query = '', bas
   const ctx = await browser.newContext({ viewport: { width, height }, hasTouch: true, serviceWorkers: offline ? 'allow' : 'block' })
   // Nothing leaves the machine: card pictures are drawn here, the rest is refused
   if (!offline) await ctx.route(u => u.origin !== new URL(URL_).origin, r => r.request().url().startsWith('http://img.test/')
-    ? r.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="250" height="350"><rect width="250" height="350" fill="#68a"/></svg>' })
+    ? r.fulfill({ contentType: 'image/svg+xml', headers: { 'access-control-allow-origin': '*' }, body: '<svg xmlns="http://www.w3.org/2000/svg" width="250" height="350"><rect width="250" height="350" fill="#68a"/></svg>' })
     : r.abort())
   const page = await ctx.newPage()
   page.errors = []
@@ -340,22 +340,25 @@ async function newVersion() {
 async function adding() {
   const page = await open(390, 844, '#/collection', { query: '?api' })
   const PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='
-  let reply, pictureWait = 0, sent = 0
+  let reply, pictureWait = 0, sent = 0, cleaned = 0, clean = r => r.fulfill({ contentType: 'image/png', body: Buffer.from(PNG, 'base64') })
   const asked = []
   await page.route('**/api/cardsight/**', async r => {
     const path = new URL(r.request().url()).pathname
     asked.push(path)
     if (path.includes('/identify/')) { sent = r.request().postDataBuffer()?.length; return r.fulfill({ json: reply }) }
+    const cleaning = clean
+    if (path.includes('/cardmagic/')) cleaned = r.request().postDataBuffer()?.length
     await new Promise(f => setTimeout(f, pictureWait))
+    if (path.includes('/cardmagic/')) return cleaning(r)
     return r.fulfill({ json: { data: 'data:image/png;base64,' + PNG } })
   })
   const val = id => page.inputValue('#' + id)
   const cards = set => page.evaluate(s => __data.Cards.filter(c => c.Set.startsWith(s)), set)
   const player = id => page.evaluate(i => __data.Players.find(p => p.id === i), id)
   const formOpen = () => eventually(() => page.evaluate(() => document.getElementById('cardFormSheet').classList.contains('open')), Boolean)
-  const shoot = async tap => {
+  const shoot = async (tap, height = 2000) => {
     const [chooser] = await Promise.all([page.waitForEvent('filechooser'), tap()])
-    await chooser.setFiles({ name: 'IMG.bmp', mimeType: 'image/bmp', buffer: picture(3000, 4000) })
+    await chooser.setFiles({ name: 'IMG.bmp', mimeType: 'image/bmp', buffer: picture(3000, height) })
   }
 
   // A slab of someone new, recognised with certainty, while the catalog's picture is slow
@@ -365,16 +368,20 @@ async function adding() {
     grading: { company: { name: 'PSA' }, grade: { value: '10' }, certNumber: '12345678' } }] }
   await page.tap('#nav-fab'); await still(page)
   check('add: the sheet opens without the keyboard', await page.evaluate(() => document.activeElement?.id !== 'cs_query'))
-  await shoot(() => page.tap('#csScanBtn'))
+  await shoot(() => page.tap('#csScanBtn'), 4000)
   check('add: a sure match goes straight to the form', await formOpen())
   await still(page)
   check('add: a far smaller photo is sent', sent > 0 && sent < 1_500_000, sent)
   const filled = { player: await val('f_player'), name: await val('f_newplayer'), team: await val('f_team'), sport: await val('f_sport'), rc: await val('f_rc'), grade: await val('f_grade') }
   check('add: everything found is filled in', JSON.stringify(filled) === JSON.stringify({ player: '+new', name: 'José New Jr.', team: 'Reds', sport: 'Baseball', rc: 'true', grade: '10' }), filled)
-  check('add: your photo shows until the catalog one comes', (await page.getAttribute('#f_imagePreview', 'src')).startsWith('blob:'))
+  const pic = () => page.evaluate(() => ({ on: document.querySelector('#f_pics .on')?.dataset.pic, w: document.getElementById('f_imagePreview').naturalWidth }))
+  check('photo: yours shows while it is being cleaned up', (await pic()).on === 'mine' && (await pic()).w === 3000, await pic())
   await page.tap('#f_parallels .cf2-chip')
   check('add: a parallel is added to the set', await val('f_set') === 'Scan Prizm Silver', await val('f_set'))
 
+  await eventually(() => cleaned, Boolean) // the first one is on its way
+  const firstCleaned = cleaned
+  clean = r => r.fulfill({ status: 422, json: { error: 'No card found', code: 'NO_CARD_FOUND' } })
   // On to the next: the camera opens from the same tap. This time a medium
   // match, of a player already here but spelled differently
   reply = { detections: [{ confidence: 'Medium', card: { id: 'cs2', name: 'Wrong Guy', setName: 'Wrong Set', year: '1999',
@@ -395,18 +402,60 @@ async function adding() {
   c = await eventually(() => cards('Second Set'), x => x.length)
   const s = await look(page)
   check('add: "Add card" saves and closes', c.length === 1 && c[0].Player === 'José New Jr.' && !s.sheet && !s.scrim, { c, s })
-  const ups = await eventually(() => page.evaluate(() => window.__uploads?.length), n => n === 4)
-  check('add: the catalog picture replaces the photo afterwards', ups === 4, ups)
+  // Each was saved with your photo, then given a better one: the first cleaned
+  // up, the second (no edges found) from the catalog
+  const ups = await eventually(() => page.evaluate(() => window.__uploads?.map(u => u.type)), n => n?.length === 4)
+  check('photo: a better picture follows after saving', ups?.filter(t => t === 'image/png').length === 2, ups)
+  check('photo: one over 20 MB is shrunk to be cleaned up', firstCleaned > 0 && firstCleaned < 5_000_000, firstCleaned)
+  check('photo: the catalog is only asked when cleaning up fails', asked.filter(p => p.includes('/images/')).join() === '/api/cardsight/v1/images/cards/cs3', asked)
 
   // Nothing recognised: the photo isn't lost
   reply = { detections: [] }
   await page.tap('#nav-fab'); await still(page)
   await shoot(() => page.tap('#csPickBtn'))
-  await page.waitForSelector('text=No card found'); await still(page); await page.tap('#csManualBtn'); await formOpen(); await still(page)
+  await page.waitForSelector('text=No card found in'); await still(page); await page.tap('#csManualBtn'); await formOpen(); await still(page)
   check('add: no match keeps the photo and lets you type', (await page.getAttribute('#f_imagePreview', 'src')).startsWith('blob:') && await val('f_set') === '')
   await page.tap('#btnSaveCard')
   check('add: a player is still required', await page.isVisible('#f_player_error'))
   await page.tap('#cardFormSheet .cf2-close'); await still(page)
+
+  // Choosing by hand, and it's what gets saved
+  pictureWait = 0
+  clean = r => r.fulfill({ contentType: 'image/png', body: Buffer.from(PNG, 'base64') })
+  reply = { detections: [{ confidence: 'High', card: { id: 'cs5', name: 'Player Number 11', setName: 'Pick Set' } }] }
+  await page.tap('#nav-fab'); await still(page)
+  await shoot(() => page.tap('#csScanBtn')); await formOpen()
+  let p = await eventually(pic, x => x.on === 'clean' && x.w === 1); await still(page)
+  check('photo: the clean one takes over', p.on === 'clean' && p.w === 1, p)
+  check('photo: the original is sent for cleaning up', cleaned > 18_000_000, cleaned)
+  await page.tap('[data-pic="mine"]'); p = await eventually(pic, x => x.w === 3000)
+  check('photo: yours is a tap away', p.on === 'mine' && p.w === 3000, p)
+  await page.evaluate(() => { window.__uploads = [] })
+  await page.tap('#btnSaveCard'); await eventually(() => page.evaluate(() => window.__uploads.length), Boolean); await wait(page, 500)
+  const kinds = await page.evaluate(() => window.__uploads.map(u => u.type))
+  check('photo: the one you picked is saved', kinds.join() === 'image/jpeg', kinds)
+
+  // Two cards in the photo: no telling which to clean up, so no call is spent
+  const before = asked.length
+  reply = { detectedCount: 2, detections: reply.detections }
+  await page.tap('#nav-fab'); await still(page)
+  await shoot(() => page.tap('#csScanBtn')); await formOpen()
+  p = await eventually(pic, x => x.on === 'catalog'); await still(page)
+  check('photo: with two cards the catalog picture is used', p.on === 'catalog' && !asked.slice(before).some(x => x.includes('cardmagic')), { p, asked: asked.slice(before) })
+  await page.tap('#cardFormSheet .cf2-close'); await still(page)
+
+  // A card already saved
+  const image = () => page.evaluate(() => __data.Cards.find(c => c.id === 'c280')['App Image'])
+  const was = await image()
+  const cleanUp = () => page.evaluate(() => { window._openRowMenu('c280', document.querySelector('.card-row-menu-btn')); document.getElementById('omCleanPhoto').click() })
+  await cleanUp()
+  await page.waitForSelector('text=Photo cleaned up')
+  check('clean up: a saved card gets the clean picture', /uploaded/.test(await eventually(image, x => /uploaded/.test(x))), await image())
+  await page.tap('.undo-bar-btn')
+  check('clean up: undo brings the old one back', await eventually(image, x => x === was) === was, await image())
+  clean = r => r.fulfill({ status: 422, json: { error: 'No card found', code: 'NO_CARD_FOUND' } })
+  await cleanUp()
+  check('clean up: says why it could not', await page.waitForSelector("#offline-note.show:has-text(\"edges\")", { timeout: 5000 }).then(() => true, () => false) && await image() === was)
 
   // Typing in a stack from one set
   await page.tap('#nav-fab'); await still(page); await page.tap('#csManualBtn'); await formOpen(); await still(page)
@@ -420,19 +469,23 @@ async function adding() {
   return page
 }
 
-const tests = [phone, saving, fold, adding, longLists, newVersion, offline, interruptedUpload, ...SIZES.map(z => Object.defineProperty(layout(z), 'name', { value: 'size ' + z.join('x') }))]
-await Promise.all([0, 1, 2, 3].map(async () => {
-  for (let t; (t = tests.shift());) {
-    try {
-      const page = await t()
-      check(`${t.name}: no page errors`, !page.errors.length, page.errors)
-      await page.context().close()
-    } catch (e) {
-      check(t.name, false, e.message)
-      mkdirSync(shots, { recursive: true })
-      await Promise.all(browser.contexts().flatMap(c => c.pages()).map((p, i) => p.screenshot({ path: `${shots}/${t.name}-${i}.png` }).catch(() => {})))
-    }
+const tests = [saving, fold, adding, longLists, newVersion, offline, interruptedUpload, ...SIZES.map(z => Object.defineProperty(layout(z), 'name', { value: 'size ' + z.join('x') }))]
+async function run(t) {
+  try {
+    const page = await t()
+    check(`${t.name}: no page errors`, !page.errors.length, page.errors)
+    await page.context().close()
+  } catch (e) {
+    check(t.name, false, e.message)
+    mkdirSync(shots, { recursive: true })
+    await Promise.all(browser.contexts().flatMap(c => c.pages()).map((p, i) => p.screenshot({ path: `${shots}/${t.name}-${i}.png` }).catch(() => {})))
   }
+}
+// Swipes depend on timing (held too long, one is a long press), so not while
+// other tests keep the machine busy
+await run(phone)
+await Promise.all([0, 1, 2, 3].map(async () => {
+  for (let t; (t = tests.shift());) await run(t)
 }))
 
 await browser.close()

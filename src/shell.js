@@ -463,6 +463,10 @@ function appShellHTML() {
         <button type="button" class="cf2-notthis" id="f_notthis" style="display:none;">Not this card?</button>
       </div>
     </div>
+    <div class="cf2-pics">
+      <div class="cf2-chips" id="f_pics" role="group" aria-label="Picture to use" style="display:none;"></div>
+      <span class="cf2-photo-hint" id="f_pics_note" style="display:none;"></span>
+    </div>
 
     <div class="cf2-section">
       <span class="cf2-section-label">Card</span>

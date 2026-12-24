@@ -51,7 +51,7 @@ function _watchPeriod() {
   })
 }
 
-const KIND_LABELS = { pricing: 'Pricing', salesSearch: 'Sales search', catalog: 'Catalog', images: 'Images', identify: 'Photo ID' }
+const KIND_LABELS = { pricing: 'Pricing', salesSearch: 'Sales search', catalog: 'Catalog', images: 'Images', identify: 'Photo ID', cardmagic: 'Photo clean-up' }
 
 function _html() {
   const used = usedCalls()
