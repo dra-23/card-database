@@ -517,6 +517,10 @@ function appShellHTML() {
       <div class="cf2-field">
         <label class="cf2-label" for="f_team">Team</label>
         <select id="f_team" class="cf2-select"></select>
+        <div class="field-suggest-wrap" id="f_newteam_wrap" style="display:none;">
+          <input type="text" id="f_newteam" class="cf2-input" placeholder="Team name" aria-label="Team name" autocomplete="off" autocapitalize="words">
+          <div class="field-suggest-list" id="f_newteam_suggest"></div>
+        </div>
       </div>
     </div>
 

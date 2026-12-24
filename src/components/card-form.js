@@ -73,7 +73,7 @@ function _applyPrefill(p, { keepTyped = false } = {}) {
     el('f_newplayer').value = p.playerName
   }
   _playerChanged()
-  if (p.team && !(keepTyped && el('f_team').value)) _pickTeam(p.team)
+  if (p.team && !(keepTyped && _team())) _pickTeam(p.team)
   _showParallels(p.parallels || [])
 }
 
@@ -81,6 +81,19 @@ function _pickTeam(team) {
   const sel = document.getElementById('f_team')
   if (![...sel.options].some(o => o.value === team)) sel.prepend(new Option(team, team))
   sel.value = team
+  _teamChanged()
+}
+
+function _teamChanged() {
+  document.getElementById('f_newteam_wrap').style.display = document.getElementById('f_team').value === NEW_TEAM ? '' : 'none'
+}
+
+// The team to save. One typed in keeps the spelling it already has elsewhere.
+function _team() {
+  const picked = document.getElementById('f_team').value
+  if (picked !== NEW_TEAM) return picked
+  const typed = document.getElementById('f_newteam').value.trim()
+  return state.ALL_CARDS.find(c => c.Team?.toLowerCase() === typed.toLowerCase())?.Team || typed
 }
 
 // Prices and pop are looked up for the version named in Set ("Prizm Silver")
@@ -108,7 +121,7 @@ function _showParallels(names) {
 }
 
 // ── Player ─────────────────────────────────────────────────────────────────
-const NEW_PLAYER = '+new'
+const NEW_PLAYER = '+new', NEW_TEAM = '+new'
 
 function _lockPlayer(locked) {
   document.getElementById('f_player').disabled = locked
@@ -119,7 +132,10 @@ function _playerChanged() {
   const pid = document.getElementById('f_player').value
   document.getElementById('f_newplayer').style.display = pid === NEW_PLAYER ? '' : 'none'
   const teams = [...new Set(state.ALL_CARDS.filter(c => c.Player === pid).map(c => c.Team).filter(Boolean))]
-  document.getElementById('f_team').replaceChildren(...teams.map(t => new Option(t, t)), new Option('(New Team...)', ''))
+  document.getElementById('f_team').replaceChildren(...teams.map(t => new Option(t, t)), new Option('New team…', NEW_TEAM), new Option('No team', ''))
+  // Nothing to pick from, or one was being typed: straight to typing
+  if (!teams.length || document.getElementById('f_newteam').value) document.getElementById('f_team').value = NEW_TEAM
+  _teamChanged()
   const sport = document.getElementById('f_sport')
   if (!sport.value) sport.value = state.playerById(pid)?.Sport || ''
 }
@@ -150,6 +166,11 @@ export function initCardForm() {
     _showError('f_player_field', false)
     _playerChanged()
     if (document.getElementById('f_player').value === NEW_PLAYER) document.getElementById('f_newplayer').focus()
+  })
+  document.getElementById('f_team')?.addEventListener('change', () => {
+    _teamChanged()
+    if (document.getElementById('f_team').value === NEW_TEAM) document.getElementById('f_newteam').focus()
+    else document.getElementById('f_newteam').value = ''
   })
   document.getElementById('f_newplayer')?.addEventListener('input', () => _showError('f_player_field', false))
   document.getElementById('f_notthis')?.addEventListener('click', () => { closeAllForms(); _onNotThis?.() })
@@ -405,6 +426,8 @@ export function openCardForm(cardId = null, formCtx = null, prefill = null) {
   attachSuggest('f_set',          'f_set_suggest',          state.ALL_CARDS.map(c => c.Set))
   attachSuggest('f_manufacturer', 'f_manufacturer_suggest', state.ALL_CARDS.map(c => c.Manufacturer))
 
+  attachSuggest('f_newteam',      'f_newteam_suggest',      state.ALL_CARDS.map(c => c.Team))
+
   // Populate player dropdown
   const playerSel   = document.getElementById('f_player')
   const sortedPlayers = [...state.ALL_PLAYERS].sort((a, b) => (a.Player || a.id).localeCompare(b.Player || b.id))
@@ -412,6 +435,7 @@ export function openCardForm(cardId = null, formCtx = null, prefill = null) {
   playerSel.innerHTML = blankOpt + sortedPlayers.map(p => `<option value="${p.id}">${p.Player || p.id}</option>`).join('')
     + (isEdit ? '' : `<option value="${NEW_PLAYER}">New player…</option>`)
   document.getElementById('f_newplayer').value = ''
+  document.getElementById('f_newteam').value = ''
 
   playerSel.value = contextPlayer && (isEdit || ctx === 'player') ? contextPlayer.id : ''
   _lockPlayer(ctx === 'player' && !!contextPlayer)
@@ -428,6 +452,7 @@ export function openCardForm(cardId = null, formCtx = null, prefill = null) {
     document.getElementById('f_manufacturer').value = c.Manufacturer || ''
     document.getElementById('f_sport').value        = c.Sport || ''
     document.getElementById('f_team').value         = c.Team || ''
+    _teamChanged()
     setGrading(c['Grading Company'] || 'Raw')
     document.getElementById('f_grade').value        = c.Grade || 'N/A'
     document.getElementById('f_price').value        = c.Price || ''
@@ -482,7 +507,7 @@ function _readForm() {
     Number:             val('f_number'),
     Manufacturer:       val('f_manufacturer'),
     Sport:              val('f_sport'),
-    Team:               val('f_team'),
+    Team:               _team(),
     'Grading Company':  val('f_grading'),
     Grade:              val('f_grade'),
     Price:              val('f_price'),
