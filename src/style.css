@@ -182,6 +182,7 @@ button.cf2-photo { border: none; padding: 0; cursor: pointer; }
   cursor: pointer; transition: background 0.15s, color 0.15s, border-color 0.15s;
 }
 .cf2-chip.on { background: var(--md-accent); border-color: var(--md-accent); color: #fff; }
+a.cf2-chip { display: inline-flex; align-items: center; text-decoration: none; }
 .cf2-chip:disabled { opacity: 0.45; cursor: default; }
 .cf2-chip .cf2-spin { font-size: 16px; margin-right: 6px; vertical-align: -3px; }
 .cf2-pics:not(:has(> :not([style*="none"]))) { display: none; }
