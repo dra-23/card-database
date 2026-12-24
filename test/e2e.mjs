@@ -336,7 +336,91 @@ async function newVersion() {
   return page
 }
 
-const tests = [phone, saving, fold, longLists, newVersion, offline, interruptedUpload, ...SIZES.map(z => Object.defineProperty(layout(z), 'name', { value: 'size ' + z.join('x') }))]
+// ── Adding cards ───────────────────────────────────────────────────────────
+async function adding() {
+  const page = await open(390, 844, '#/collection', { query: '?api' })
+  const PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='
+  let reply, pictureWait = 0, sent = 0
+  const asked = []
+  await page.route('**/api/cardsight/**', async r => {
+    const path = new URL(r.request().url()).pathname
+    asked.push(path)
+    if (path.includes('/identify/')) { sent = r.request().postDataBuffer()?.length; return r.fulfill({ json: reply }) }
+    await new Promise(f => setTimeout(f, pictureWait))
+    return r.fulfill({ json: { data: 'data:image/png;base64,' + PNG } })
+  })
+  const val = id => page.inputValue('#' + id)
+  const cards = set => page.evaluate(s => __data.Cards.filter(c => c.Set.startsWith(s)), set)
+  const player = id => page.evaluate(i => __data.Players.find(p => p.id === i), id)
+  const formOpen = () => eventually(() => page.evaluate(() => document.getElementById('cardFormSheet').classList.contains('open')), Boolean)
+  const shoot = async tap => {
+    const [chooser] = await Promise.all([page.waitForEvent('filechooser'), tap()])
+    await chooser.setFiles({ name: 'IMG.bmp', mimeType: 'image/bmp', buffer: picture(3000, 4000) })
+  }
+
+  // A slab of someone new, recognised with certainty, while the catalog's picture is slow
+  pictureWait = 2500
+  reply = { detections: [{ confidence: 'High',
+    card: { id: 'cs1', name: 'José New Jr.', year: '2020', setName: 'Scan Prizm', releaseName: 'Prizm Baseball', manufacturer: 'Panini', number: '7', description: 'Reds', attributes: ['Rookie'], parallelSuggestions: [{ id: 'p', name: 'Silver' }] },
+    grading: { company: { name: 'PSA' }, grade: { value: '10' }, certNumber: '12345678' } }] }
+  await page.tap('#nav-fab'); await still(page)
+  check('add: the sheet opens without the keyboard', await page.evaluate(() => document.activeElement?.id !== 'cs_query'))
+  await shoot(() => page.tap('#csScanBtn'))
+  check('add: a sure match goes straight to the form', await formOpen())
+  await still(page)
+  check('add: a far smaller photo is sent', sent > 0 && sent < 1_500_000, sent)
+  const filled = { player: await val('f_player'), name: await val('f_newplayer'), team: await val('f_team'), sport: await val('f_sport'), rc: await val('f_rc'), grade: await val('f_grade') }
+  check('add: everything found is filled in', JSON.stringify(filled) === JSON.stringify({ player: '+new', name: 'José New Jr.', team: 'Reds', sport: 'Baseball', rc: 'true', grade: '10' }), filled)
+  check('add: your photo shows until the catalog one comes', (await page.getAttribute('#f_imagePreview', 'src')).startsWith('blob:'))
+  await page.tap('#f_parallels .cf2-chip')
+  check('add: a parallel is added to the set', await val('f_set') === 'Scan Prizm Silver', await val('f_set'))
+
+  // On to the next: the camera opens from the same tap. This time a medium
+  // match, of a player already here but spelled differently
+  reply = { detections: [{ confidence: 'Medium', card: { id: 'cs2', name: 'Wrong Guy', setName: 'Wrong Set', year: '1999',
+    suggestions: [{ id: 'cs3', name: 'jose new jr', year: '2021', setName: 'Second Set', number: '8' }] } }] }
+  await shoot(() => page.tap('#btnSaveNext'))
+  let c = await eventually(() => cards('Scan Prizm'), x => x.length)
+  check('add & next: the card is saved, with its cert', c.length === 1 && c[0].Player === 'José New Jr.' && c[0].PSACert === '12345678' && c[0].CardsightId === 'cs1' && c[0].Set === 'Scan Prizm Silver' && c[0].RC === true, c)
+  const made = await player('José New Jr.')
+  check('add & next: and its player created', made?.Player === 'José New Jr.' && made.Sport === 'Baseball', made)
+  await page.waitForSelector('[data-pick="1"]'); await still(page)
+  check('add: an unsure match asks first', !await page.evaluate(() => document.getElementById('cardFormSheet').classList.contains('open')))
+  await page.tap('[data-pick="1"]'); await formOpen(); await still(page)
+  check('add: the player is recognised despite spelling', await val('f_player') === 'José New Jr.', await val('f_player'))
+  await page.tap('#f_notthis'); await still(page)
+  check('add: "Not this card?" goes back to the matches', await page.isVisible('[data-pick="0"]') && (await look(page)).sheet !== '')
+  await page.tap('[data-pick="1"]'); await formOpen(); await still(page)
+  await page.tap('#btnSaveCard')
+  c = await eventually(() => cards('Second Set'), x => x.length)
+  const s = await look(page)
+  check('add: "Add card" saves and closes', c.length === 1 && c[0].Player === 'José New Jr.' && !s.sheet && !s.scrim, { c, s })
+  const ups = await eventually(() => page.evaluate(() => window.__uploads?.length), n => n === 4)
+  check('add: the catalog picture replaces the photo afterwards', ups === 4, ups)
+
+  // Nothing recognised: the photo isn't lost
+  reply = { detections: [] }
+  await page.tap('#nav-fab'); await still(page)
+  await shoot(() => page.tap('#csPickBtn'))
+  await page.waitForSelector('text=No card found'); await still(page); await page.tap('#csManualBtn'); await formOpen(); await still(page)
+  check('add: no match keeps the photo and lets you type', (await page.getAttribute('#f_imagePreview', 'src')).startsWith('blob:') && await val('f_set') === '')
+  await page.tap('#btnSaveCard')
+  check('add: a player is still required', await page.isVisible('#f_player_error'))
+  await page.tap('#cardFormSheet .cf2-close'); await still(page)
+
+  // Typing in a stack from one set
+  await page.tap('#nav-fab'); await still(page); await page.tap('#csManualBtn'); await formOpen(); await still(page)
+  await page.selectOption('#f_player', 'Player 11'); await page.fill('#f_year', '1988'); await page.fill('#f_set', 'Typed Set'); await page.fill('#f_number', '1')
+  await page.tap('#btnSaveNext'); await still(page)
+  const kept = [await val('f_year'), await val('f_set'), await val('f_number'), await val('f_player')]
+  check('add & next: typing keeps the set, not the card', JSON.stringify(kept) === JSON.stringify(['1988', 'Typed Set', '', '']) && await formOpen(), kept)
+  await page.goBack(); await still(page)
+  const end = await look(page)
+  check('add: Back closes the form', !end.sheet && end.collection === 390, end)
+  return page
+}
+
+const tests = [phone, saving, fold, adding, longLists, newVersion, offline, interruptedUpload, ...SIZES.map(z => Object.defineProperty(layout(z), 'name', { value: 'size ' + z.join('x') }))]
 await Promise.all([0, 1, 2, 3].map(async () => {
   for (let t; (t = tests.shift());) {
     try {

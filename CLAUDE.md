@@ -91,6 +91,7 @@ src/
 
   services/
     market-value.js    — Cardsight pricing → saved MarketValue on cards; resolveParallel()
+    identify.js        — identifyPhoto(), cardPrefill(), findPlayer(), catalogPicture()
     population.js      — lookupPopulation(card): pop + pop higher from Cardsight
 
 test/                  — browser tests: e2e.mjs, firebase-fake.js, vite.config.js
@@ -129,13 +130,18 @@ transition: box-shadow 0.25s cubic-bezier(0.2,0,0,1), transform 0.25s cubic-bezi
 |---------|-------|-----|
 | Card pricing | `card-detail.js` | `CardsightId` field → `cardsight.pricing.get()` |
 | Text search | `card-search.js` | `cardsight.catalog.search()` |
-| Photo identify | `card-search.js` + `card-form.js` | `cardsight.identify.card(file)` |
+| Photo identify | `card-search.js` + `card-form.js` | `identifyPhoto(file)` (shrinks, then `cardsight.identify.card`) |
 | Card image fetch | `card-search.js` | `cardsight.images.getCard(id, { format: 'json' })` |
 | Slab label read | `card-form.js` (add by photo) + `psa-sheet.js` (Scan slab label) | Full `cardsight.identify.card(file)`: links an unlinked card (`CardsightId`) and reads the label; `slabFields(grading)` in `utils.js` maps cert, subgrades, label tier, auto grade, qualifier. The sheet then fetches the pop and uses the photo as the slab's front picture if it has none |
 | Population (pop report) | `psa-sheet.js` → `services/population.js` (an unlinked card is matched first with `findCardsightMatch`) | `cardsight.population.card(id)`, picks base/parallel via `resolveParallel`, then company → grading type (Black Label when `LabelTier` is black, else Standard) → grade |
 
-### AI photo identification in card form
-When adding a new card and selecting a photo, `card-form.js` automatically calls `cardsight.identify.card(file)`. On match: fills year, set, number, manufacturer, sport, player (if in collection), grading company/grade, numbered flag, and stores `CardsightId`. Button shows "🔍 Identifying…" → "✓ AI matched".
+### Adding a card
+`card-search.js` (scan, photo, text search) → `cardPrefill()` in `services/identify.js` → `openCardForm(null, ctx, prefill)`.
+- One `identify.card` call gives everything: attributes (RC/AUTO/MEM), team (`description`), slab label, other cards it could be (`card.suggestions`, Medium/Low only) and `parallelSuggestions` (offered as chips that add to Set; never filled in by themselves). Other `detections` are other cards in the same photo.
+- `High` confidence skips the results and opens the form; "Not this card?" goes back to them.
+- Nothing waits for the catalog picture (`prefill.picture` is a promise): it replaces your photo when it arrives, also after the card was saved.
+- A player who isn't in the collection is created with the card ("New player…" in the Player list). Names are matched with `findPlayer()`, which ignores accents, case and punctuation.
+- "Add & next" reads the form, closes it, saves in the background and starts the next card the same way. It opens the camera inside the tap: don't `await` anything before `next()` in `saveCard()`.
 
 ---
 
