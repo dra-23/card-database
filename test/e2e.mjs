@@ -325,6 +325,13 @@ async function newVersion() {
   const s = await look(page)
   const waiting = await page.evaluate(async () => !!(await navigator.serviceWorker.getRegistration()).waiting)
   check('update: tapping it switches over and keeps your place', s.collection === 390 && !waiting && !await page.$('#update-bar'), { s, waiting })
+
+  // The sign-in screen gets new versions too, or a broken one could stay stuck
+  version = 4
+  const out = await page.context().newPage()
+  await out.goto(`http://localhost:${site.address().port}/?signedout`)
+  check('update: offered on the sign-in screen', await out.waitForSelector('#update-bar.show', { timeout: 8000 }).then(() => out.isVisible('#update-bar [data-update]'), () => false))
+  await out.close()
   site.closeAllConnections(); site.close()
   return page
 }

@@ -90,4 +90,4 @@ export function writeBatch() {
 }
 
 export const signInWithGoogle = () => {}, signOutUser = () => {}
-export const onAuthStateChanged = (_, f) => setTimeout(() => f({ uid: 'test', displayName: 'Test' }))
+export const onAuthStateChanged = (_, f) => setTimeout(() => f(params.has('signedout') ? null : { uid: 'test', displayName: 'Test' }))

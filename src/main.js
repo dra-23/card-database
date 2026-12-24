@@ -83,6 +83,8 @@ onAuthStateChanged(auth, user => {
   }
 })
 
+initUpdates() // on the sign-in screen too
+
 // ── App startup ────────────────────────────────────────────────────────────
 let _appStarted = false
 
@@ -93,7 +95,6 @@ function startApp() {
   // Firestore
   initPhotos().then(state.subscribeFirestore)
   initOffline()
-  initUpdates()
   initCardsightUsage()
   state.on('players:updated', _onDataChanged)
   state.on('cards:updated', _onDataChanged)
