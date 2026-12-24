@@ -127,6 +127,15 @@ export function photo(url, size = 'small') {
 /** The field with the picture a card is shown with: a slab photo if there is one */
 export const shownPhoto = card => ['PSAImage', 'PSAImageBack', 'App Image'].find(f => getCleanImg(card?.[f]))
 
+/** A web search for the card's page on tcdb.com, which has no search we can use
+ *  ourselves; '' until there's enough to go on */
+export function tcdbSearch(card, player) {
+  if (!card.Set || !(player || card.Number)) return ''
+  const maker = card.Manufacturer && !card.Set.toLowerCase().includes(card.Manufacturer.toLowerCase()) && card.Manufacturer
+  const words = [card.Year, maker, card.Set, card.Number && `#${String(card.Number).replace(/^#/, '')}`, player].filter(Boolean).join(' ')
+  return `https://www.google.com/search?q=${encodeURIComponent(`site:tcdb.com ${words}`)}`
+}
+
 /** The full-size original behind a photo() address */
 export function originalPhoto(src) {
   const u = new URL(src, location.href)

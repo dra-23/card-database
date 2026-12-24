@@ -583,6 +583,13 @@ function appShellHTML() {
           <input type="url" id="f_url" class="cf2-input" placeholder="tcdb.com/…" autocomplete="off">
         </div>
       </div>
+      <div class="cf2-field" id="f_tcdb" style="display:none;">
+        <div class="cf2-chips">
+          <a class="cf2-chip" id="f_tcdb_find" target="_blank" rel="noopener">Find on TCDB</a>
+          <button type="button" class="cf2-chip" id="f_tcdb_paste">Paste link</button>
+        </div>
+        <span class="cf2-photo-hint" id="f_tcdb_note" role="status"></span>
+      </div>
       <label class="cf2-switch-row" for="f_owned">
         <span class="cf2-switch-text">
           <span class="cf2-switch-title">I own this card</span>
