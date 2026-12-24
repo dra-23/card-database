@@ -460,9 +460,26 @@ async function adding() {
   // Typing in a stack from one set
   await page.tap('#nav-fab'); await still(page); await page.tap('#csManualBtn'); await formOpen(); await still(page)
   await page.selectOption('#f_player', 'Player 11'); await page.fill('#f_year', '1988'); await page.fill('#f_set', 'Typed Set'); await page.fill('#f_number', '1')
+  // A team this player hasn't had yet
+  const typing = () => page.isVisible('#f_newteam')
+  const boxes = [await typing()] // none to pick from: straight to typing
+  for (const label of ['No team', 'New team…']) { await page.selectOption('#f_team', { label }); boxes.push(await typing()) }
+  check('team: a place to type it, unless there is none', boxes.join() === 'true,false,true', boxes)
+  await page.fill('#f_newteam', ' Typed Team '); await page.tap('#f_number'); await still(page)
   await page.tap('#btnSaveNext'); await still(page)
+  const typed = () => page.evaluate(() => __data.Cards.find(c => c.Set === 'Typed Set'))
+  check('team: the typed one is saved', (await eventually(typed, Boolean))?.Team === 'Typed Team', await typed())
   const kept = [await val('f_year'), await val('f_set'), await val('f_number'), await val('f_player')]
   check('add & next: typing keeps the set, not the card', JSON.stringify(kept) === JSON.stringify(['1988', 'Typed Set', '', '']) && await formOpen(), kept)
+  await page.selectOption('#f_player', 'Player 11')
+  check('team: it can be picked next time', (await page.$$eval('#f_team option', o => o.map(x => x.value))).includes('Typed Team') && !await typing())
+  await page.selectOption('#f_player', 'Player 12'); await page.locator('#f_newteam').pressSequentially('typed t')
+  await page.tap('#f_newteam_suggest .field-suggest-item')
+  check('team: ones from other players are suggested', await val('f_newteam') === 'Typed Team', await val('f_newteam'))
+  await page.fill('#f_year', '1989'); await page.fill('#f_set', 'Spelling Set'); await page.fill('#f_newteam', 'typed team'); await page.tap('#f_number'); await still(page)
+  await page.tap('#btnSaveNext'); await still(page)
+  const second = await eventually(() => page.evaluate(() => __data.Cards.find(c => c.Set === 'Spelling Set')), Boolean)
+  check('team: keeps the spelling it already has', second?.Team === 'Typed Team', second)
   await page.goBack(); await still(page)
   const end = await look(page)
   check('add: Back closes the form', !end.sheet && end.collection === 390, end)

@@ -144,6 +144,7 @@ transition: box-shadow 0.25s cubic-bezier(0.2,0,0,1), transform 0.25s cubic-bezi
 - **Which picture** (`offerPictures()` in `card-form.js`): your photo shows first; the version cleaned up by CardMagic replaces it, or the catalog's if that fails (only then is it fetched). Chips let you choose. Nothing waits: a card saved earlier gets its picture afterwards. Only the chosen picture is stored.
 - CardMagic (`cleanPhoto()` in `services/clean-photo.js`) is one call per photo and wants the original file, not a shrunk one. It's skipped when the photo has several cards (they come back as a zip). Slabs come back whole. Saved cards: "Clean up photo" in the card's menu, with Undo.
 - A player who isn't in the collection is created with the card ("New player…" in the Player list). Names are matched with `findPlayer()`, which ignores accents, case and punctuation.
+- Team lists the teams the player already has, plus "New team…" (typed in `f_newteam`, suggesting teams from every card) and "No team". Read it with `_team()`, not from the select.
 - "Add & next" reads the form, closes it, saves in the background and starts the next card the same way. It opens the camera inside the tap: don't `await` anything before `next()` in `saveCard()`.
 
 ---
