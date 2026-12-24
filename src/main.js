@@ -214,6 +214,12 @@ function startApp() {
   window._openPSASheet       = openPSASheet
 
   initRouter(applyRoute)
+
+  // Opened from a home screen shortcut (public/manifest.json)
+  const want = new URLSearchParams(location.search).get('go')
+  if (want) history.replaceState(history.state, '', location.pathname + location.hash)
+  if (want === 'scan') openCardSearch('collection')
+  if (want === 'search') document.getElementById('collSearchInput').focus({ preventScroll: true }) // else the browser moves the pages sideways
 }
 
 // ── Showing the current route ──────────────────────────────────────────────
@@ -282,7 +288,8 @@ function updateOwnedCount() {
   const count = state.collShowWishlistOnly
     ? state.ALL_CARDS.filter(isWanted).length
     : state.ALL_CARDS.filter(isOwned).length
-  document.getElementById('totalOwnedCounter').innerText = count
+  const n = (count, word) => `${count.toLocaleString()} ${word}${count === 1 ? '' : 's'}`
+  document.getElementById('totalOwnedCounter').innerText = `${n(state.ALL_PLAYERS.length, 'player')} · ${n(count, state.collShowWishlistOnly ? 'unsleevd card' : 'card')}`
 }
 
 // ── Wire nav buttons ───────────────────────────────────────────────────────
@@ -429,6 +436,7 @@ function wireEmptyStateActions() {
 // ── Collection sort menu ───────────────────────────────────────────────────
 const COLL_SORTS = [
   ['year',  'Year',        'calendar_month'],
+  ['added', 'Recently added', 'schedule'],
   ['set',   'Set',         'layers'],
   ['sport', 'Sport',       'sports_baseball'],
   ['value', 'Value',       'payments'],

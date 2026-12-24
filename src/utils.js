@@ -124,6 +124,9 @@ export function photo(url, size = 'small') {
   return `/_photo/${size}?u=${encodeURIComponent(u)}`
 }
 
+/** The field with the picture a card is shown with: a slab photo if there is one */
+export const shownPhoto = card => ['PSAImage', 'PSAImageBack', 'App Image'].find(f => getCleanImg(card?.[f]))
+
 /** The full-size original behind a photo() address */
 export function originalPhoto(src) {
   const u = new URL(src, location.href)

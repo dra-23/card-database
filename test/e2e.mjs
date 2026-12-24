@@ -486,7 +486,77 @@ async function adding() {
   return page
 }
 
-const tests = [saving, fold, adding, longLists, newVersion, offline, interruptedUpload, ...SIZES.map(z => Object.defineProperty(layout(z), 'name', { value: 'size ' + z.join('x') }))]
+// ── Already have it, sharing, shortcuts, recently added ────────────────────
+async function everyday() {
+  const page = await open(390, 844, '#/players', { query: '?go=scan' })
+  check('shortcut: Scan opens the add sheet, once', (await look(page)).sheet === 'cardSearchSheet' && !page.url().includes('go='), page.url())
+  const search = await open(390, 844, '#/collection', { query: '?go=search' })
+  const typing = await search.evaluate(() => [document.activeElement.id, Math.round(document.getElementById('collSearchRow').getBoundingClientRect().left)])
+  check('shortcut: Search is ready to type in, and in view', typing.join() === 'collSearchInput,0', typing)
+  await search.context().close()
+  await page.goBack(); await still(page)
+
+  await goTo(page, '#/players')
+  const count = await page.textContent('#totalOwnedCounter')
+  check('players: says how many players and cards', count === '40 players · 240 cards', count)
+
+  // c1 is in the collection, c280 is on the unsleevd list
+  const fill = async (player, year, set, no) => {
+    await page.selectOption('#f_player', player)
+    await page.fill('#f_year', year); await page.fill('#f_set', set); await page.fill('#f_number', no); await wait(page, 50)
+    return page.evaluate(() => document.getElementById('f_have').offsetHeight ? document.getElementById('f_have_title').textContent : '')
+  }
+  await page.evaluate(() => window._openCardForm(null, 'collection')); await still(page)
+  const said = [
+    await fill('Player 7', '1986', 'bowman ', '#01'), await fill('Player 7', '1986-87', 'Bowman Chrome', '1'),
+    await fill('Player 7', '1986', 'Bowman', '2'), await fill('Player 7', '1986', 'Select', '1'), await fill('Player 8', '1986', 'Bowman', '1'),
+    await fill('Player 0', '1985', 'Donruss Optic', '280'),
+  ]
+  check('have it: says so for the same card only', JSON.stringify(said) === JSON.stringify(['You already have this card', 'You may already have this card', '', '', '', 'This card is on your unsleevd list']), said)
+  await page.tap('#f_have_view'); await still(page)
+  let s = await look(page)
+  check('have it: View opens that card', s.hash === '#/collection/c280' && !s.sheet && s.card > 0, s)
+
+  // Editing a card doesn't warn about the card itself
+  await page.evaluate(() => window._openCardForm('c1')); await still(page)
+  check('have it: not while editing', !await page.isVisible('#f_have'))
+  await page.goBack(); await still(page)
+
+  // Sharing
+  const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64')
+  await page.route('http://img.test/280.svg', r => r.fulfill({ contentType: 'image/png', headers: { 'access-control-allow-origin': '*' }, body: PNG }))
+  await page.evaluate(() => {
+    window.__shared = []
+    navigator.canShare = () => true
+    navigator.share = async d => { __shared.push({ text: d.text, files: d.files?.map(f => [f.name, f.type]) }) }
+  })
+  const shared = n => eventually(() => page.evaluate(() => __shared), l => l.length === n)
+  await page.tap('#card-panel [data-share-btn]')
+  const one = (await shared(1))[0]
+  check('share: the picture goes along', one?.files?.[0]?.join() === 'Player-Number-0-1985-Donruss-Optic-280.jpg,image/jpeg' && one.text.includes('Donruss Optic'), one)
+  await page.unroute('http://img.test/280.svg')
+  await goTo(page, '#/collection/c1'); await still(page)
+  await page.tap('#card-panel [data-share-btn]')
+  const two = (await shared(2))[1]
+  check('share: just the words without a usable picture', two && !two.files && two.text.includes('Bowman'), two)
+
+  // Recently added
+  await goTo(page, '#/collection')
+  await page.evaluate(() => window._openCardForm(null, 'collection')); await still(page)
+  await fill('Player 7', '2099', 'Newest Set', '1')
+  await page.tap('#btnSaveCard'); await eventually(async () => (await look(page)).sheet, x => !x)
+  await page.tap('#collSortBtn'); await page.tap('[data-sort="added"]'); await still(page)
+  const top = await page.evaluate(() => [document.querySelector('#collectionList .year-group-key').textContent, document.querySelector('#collectionList .card-info-row1').textContent, typeof __data.Cards.find(c => c.Set === 'Newest Set').Added])
+  check('recently added: the new card is first', top.join('|') === 'Last 7 days|Newest Set #1|number', top)
+
+  // The words of a card you don't own are as readable as the others
+  await page.tap('#collSortBtn'); await page.tap('[data-sort="year"]'); await still(page)
+  const seen = await page.evaluate(() => { const r = document.querySelector('.card-item.not-owned'); return [getComputedStyle(r).opacity, getComputedStyle(r.querySelector('.card-info-row1')).opacity, getComputedStyle(r.querySelector('.card-thumb')).opacity] })
+  check('unsleevd: only the picture fades', seen.join() === '1,1,0.4', seen)
+  return page
+}
+
+const tests = [everyday, saving, fold, adding, longLists, newVersion, offline, interruptedUpload, ...SIZES.map(z => Object.defineProperty(layout(z), 'name', { value: 'size ' + z.join('x') }))]
 async function run(t) {
   try {
     const page = await t()

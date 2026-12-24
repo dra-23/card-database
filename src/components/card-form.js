@@ -1,9 +1,10 @@
 import { db, doc, setDoc, collection, deleteField } from '../firebase.js'
 import { savePhoto } from '../photos.js'
 import * as state from '../state.js'
-import { isOwned, getCleanImg, syncChoice } from '../utils.js'
+import { isOwned, isSold, photo, shownPhoto, getCleanImg, syncChoice } from '../utils.js'
 import { openSheet, closeAllForms } from '../gestures.js'
-import { identifyPhoto, cardPrefill, findPlayer, catalogPicture, cardCount } from '../services/identify.js'
+import { go, route } from '../router.js'
+import { identifyPhoto, cardPrefill, findPlayer, catalogPicture, cardCount, findCopies } from '../services/identify.js'
 import { cleanPhoto } from '../services/clean-photo.js'
 import { showUndo } from './undo-bar.js'
 
@@ -75,6 +76,7 @@ function _applyPrefill(p, { keepTyped = false } = {}) {
   _playerChanged()
   if (p.team && !(keepTyped && _team())) _pickTeam(p.team)
   _showParallels(p.parallels || [])
+  _checkCopies()
 }
 
 function _pickTeam(team) {
@@ -120,6 +122,40 @@ function _showParallels(names) {
   document.getElementById('f_parallels_field').style.display = names.length ? '' : 'none'
 }
 
+// ── Already have it? ───────────────────────────────────────────────────────
+let _copy = null
+
+function _checkCopies() {
+  const val = id => document.getElementById(id).value
+  const player = val('f_player') === NEW_PLAYER ? findPlayer(val('f_newplayer'))?.id : val('f_player')
+  const found = val('f_cardId') ? [] : findCopies({ Player: player, Year: val('f_year'), Set: val('f_set'), Number: val('f_number'), Manufacturer: val('f_manufacturer') })
+  const box = document.getElementById('f_have')
+  box.style.display = found.length ? '' : 'none'
+  _copy = found[0]?.card || null
+  if (!_copy) return
+  const { same } = found[0], graded = _copy['Grading Company'] && _copy['Grading Company'] !== 'Raw'
+  document.getElementById('f_have_title').textContent =
+    isOwned(_copy) ? (same ? 'You already have this card' : 'You may already have this card')
+    : isSold(_copy) ? (same ? 'You sold this card' : 'You may have sold this card')
+    : same ? 'This card is on your unsleevd list' : 'This may be on your unsleevd list'
+  document.getElementById('f_have_sub').textContent = [
+    `${_copy.Year} ${_copy.Set} #${_copy.Number}`,
+    graded && `${_copy['Grading Company']} ${_copy.Grade || ''}`.trim(),
+    found.length > 1 && `${found.length - 1} more`,
+  ].filter(Boolean).join(' · ')
+  const img = document.getElementById('f_have_img'), src = photo(_copy[shownPhoto(_copy)])
+  img.style.display = src ? '' : 'none'
+  if (src && img.getAttribute('src') !== src) img.src = src
+}
+
+function _viewCopy() {
+  if (!_copy) return
+  const { id, Player } = _copy
+  const { tab, player } = route
+  closeAllForms()
+  go(tab === 'players' && player === Player ? { tab, player, card: id } : { tab: 'collection', card: id })
+}
+
 // ── Player ─────────────────────────────────────────────────────────────────
 const NEW_PLAYER = '+new', NEW_TEAM = '+new'
 
@@ -160,6 +196,10 @@ function _showError(fieldId, show) {
 
 // One-time wiring (main.js → wireFormButtons)
 export function initCardForm() {
+  // Also after a tap: suggestions and version chips fill in a field themselves
+  for (const type of ['input', 'change', 'click']) document.getElementById('cardFormSheet').addEventListener(type, () => setTimeout(_checkCopies))
+  document.getElementById('f_have_img').addEventListener('error', e => { e.target.style.display = 'none' })
+  document.getElementById('f_have_view').addEventListener('click', _viewCopy)
   document.getElementById('f_grading')?.addEventListener('change', _syncGradeField)
   document.getElementById('imagePreviewContainer')?.addEventListener('click', () => document.getElementById('f_fileInput').click())
   document.getElementById('f_player')?.addEventListener('change', () => {
@@ -478,6 +518,8 @@ export function openCardForm(cardId = null, formCtx = null, prefill = null) {
       if (prefill.pictures) offerPictures(prefill.pictures)
     }
   }
+  _copy = null
+  _checkCopies()
   _onNotThis = prefill?.onNotThis || null
   document.getElementById('f_notthis').style.display = _onNotThis ? '' : 'none'
 
@@ -522,6 +564,7 @@ function _readForm() {
   if (id) card.Patch = deleteField()
   else {
     card['App Image'] = ''
+    card.Added = Date.now()
     if (_pendingCardsightId) card.CardsightId = _pendingCardsightId
     if (_pendingSlab?.company === card['Grading Company']) Object.assign(card, _pendingSlab.fields)
   }

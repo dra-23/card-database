@@ -6,7 +6,7 @@ import * as state from '../state.js'
 import { closeLayer } from '../router.js'
 import { openCardForm } from './card-form.js'
 import { markCardSold, unmarkCardSold } from './sold-prompt.js'
-import { isSold, getCleanImg } from '../utils.js'
+import { isSold, getCleanImg, shownPhoto } from '../utils.js'
 import { showUndo } from './undo-bar.js'
 
 let _activeCardId = null
@@ -79,9 +79,6 @@ export function createOverflowMenu() {
     if (popup.classList.contains('open') && !popup.contains(e.target)) closeMenu()
   })
 }
-
-// The picture the card is shown with: a slab photo if there is one
-const shownPhoto = card => ['PSAImage', 'PSAImageBack', 'App Image'].find(f => getCleanImg(card?.[f]))
 
 let _cleaning = false
 async function cleanSavedPhoto(id) {
