@@ -383,6 +383,12 @@ function appShellHTML() {
   <div class="sheet-handle"></div>
   <div class="sheet-body">
     <h2 style="margin-bottom:16px; font-family:'Google Sans Display';">Add Card</h2>
+    <input type="file" id="cs_fileInput" accept="image/*" capture="environment" style="display:none;">
+    <input type="file" id="cs_pickInput" accept="image/*" style="display:none;">
+    <div class="cs-photo-btns">
+      <button type="button" class="cs-scan-btn" id="csScanBtn"><span class="material-symbols-outlined">photo_camera</span>Scan card</button>
+      <button type="button" class="cs-scan-btn cs-pick-btn" id="csPickBtn"><span class="material-symbols-outlined">photo_library</span>Photos</button>
+    </div>
     <div class="cs-search-row">
       <div class="cs-search-input-wrap">
         <span class="material-symbols-outlined cs-search-icon">search</span>
@@ -395,11 +401,6 @@ function appShellHTML() {
         <span class="material-symbols-outlined" style="font-size:20px;">arrow_forward</span>
       </button>
     </div>
-    <input type="file" id="cs_fileInput" accept="image/*" capture="environment" style="display:none;">
-    <button class="cs-scan-btn" id="csScanBtn">
-      <span class="material-symbols-outlined">photo_camera</span>
-      <span>Scan Card</span>
-    </button>
     <div id="cs_status" style="display:none; font-size:16px; padding:6px 2px; color:var(--md-on-surface-variant);"></div>
     <div id="csResults" class="cs-results"></div>
     <button class="cs-manual-btn" id="csManualBtn">Enter manually</button>
@@ -459,6 +460,7 @@ function appShellHTML() {
         </button>
         <span class="cf2-ai-tag" id="f_ai_tag" style="display:none;"></span>
         <span class="cf2-photo-hint" id="f_photo_hint">AI fills in the details from a photo</span>
+        <button type="button" class="cf2-notthis" id="f_notthis" style="display:none;">Not this card?</button>
       </div>
     </div>
 
@@ -467,6 +469,7 @@ function appShellHTML() {
       <div class="cf2-field" id="f_player_field">
         <label class="cf2-label" for="f_player">Player</label>
         <select id="f_player" class="cf2-select"></select>
+        <input type="text" id="f_newplayer" class="cf2-input" placeholder="New player's name" aria-label="New player's name" autocomplete="off" autocapitalize="words" style="display:none;">
         <span class="cf2-error" id="f_player_error">Pick a player</span>
       </div>
       <div class="cf2-row2">
@@ -483,6 +486,10 @@ function appShellHTML() {
         <label class="cf2-label" for="f_set">Set</label>
         <input type="text" id="f_set" class="cf2-input" autocomplete="off">
         <div class="field-suggest-list" id="f_set_suggest"></div>
+      </div>
+      <div class="cf2-field" id="f_parallels_field" style="display:none;">
+        <span class="cf2-label">Is it a parallel? Tap to add it to the set</span>
+        <div class="cf2-chips" id="f_parallels"></div>
       </div>
       <div class="cf2-row2">
         <div class="cf2-field field-suggest-wrap">
@@ -575,6 +582,7 @@ function appShellHTML() {
 
   <div class="cf2-footer">
     <button class="cf2-btn cf2-btn-cancel" id="cancelCardFormBtn">Cancel</button>
+    <button class="cf2-btn cf2-btn-cancel" id="btnSaveNext">Add &amp; next</button>
     <button class="cf2-btn cf2-btn-primary" id="btnSaveCard">Add card</button>
   </div>
 </div>

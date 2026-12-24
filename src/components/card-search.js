@@ -1,45 +1,49 @@
 import { cardsight } from '../cardsight.js'
-import * as state from '../state.js'
 import { openCardForm } from './card-form.js'
 import { openSheet, closeSheet } from '../gestures.js'
-
-const SPORT_KEYWORDS = [
-  ['baseball',   'Baseball'],
-  ['basketball', 'Basketball'],
-  ['football',   'Football'],
-  ['hockey',     'Hockey'],
-  ['golf',       'Golf'],
-  ['soccer',     'Soccer'],
-]
-
-function _sportFromReleaseName(releaseName) {
-  if (!releaseName) return ''
-  const n = releaseName.toLowerCase()
-  for (const [kw, sport] of SPORT_KEYWORDS) {
-    if (n.includes(kw)) return sport
-  }
-  return ''
-}
+import { identifyPhoto, cardPrefill, catalogPicture } from '../services/identify.js'
+import { escapeAttr } from '../utils.js'
 
 let _ctx = null
-let _scanObjectUrl = null
+let _scan = null    // the photo being identified: { file, url, grading }
+let _via = 'manual' // how the last card was found, so "Add & next" does the same
+let _input = 'cs_fileInput'
 
 // ── Open / close ───────────────────────────────────────────────────────────
-export function openCardSearch(ctx = 'player') {
+export function openCardSearch(ctx = 'player', note = '') {
   _ctx = ctx
+  _forgetScan()
   _clearResults()
-  _setStatus('')
+  _setStatus(note)
   document.getElementById('cs_query').value = ''
   document.getElementById('cs_clear').style.display = 'none'
 
   openSheet('cardSearchSheet')
 
-  setTimeout(() => document.getElementById('cs_query')?.focus(), 380)
+  // On a phone the keyboard would cover the sheet
+  if (matchMedia('(hover: hover) and (pointer: fine)').matches) setTimeout(() => document.getElementById('cs_query')?.focus(), 380)
 }
 
-export function closeCardSearch() {
-  closeSheet('cardSearchSheet')
-  if (_scanObjectUrl) { URL.revokeObjectURL(_scanObjectUrl); _scanObjectUrl = null }
+export const closeCardSearch = () => closeSheet('cardSearchSheet')
+
+const _isOpen = () => document.getElementById('cardSearchSheet').classList.contains('open')
+
+function _forgetScan() {
+  if (_scan) URL.revokeObjectURL(_scan.url)
+  _scan = null
+}
+
+/** After "Add & next": the same way in as the card just added */
+export function nextCard({ name, card }) {
+  const added = `Added ${[name, card.Year, card.Set].filter(Boolean).join(' ')}`
+  if (_via === 'manual') {
+    // Typing in a stack usually means the same set
+    openCardForm(null, _ctx || 'collection', { year: card.Year, set: card.Set, manufacturer: card.Manufacturer, sport: card.Sport })
+    return
+  }
+  openCardSearch(_ctx, `${added}. Ready for the next one.`)
+  if (_via === 'scan') document.getElementById(_input).click()
+  else document.getElementById('cs_query').focus()
 }
 
 // ── Helpers ────────────────────────────────────────────────────────────────
@@ -122,187 +126,108 @@ async function _fetchResultImages(results, el) {
 }
 
 async function _selectSearchResult(r) {
-  if (!r.id) { _openWithPrefill(_searchPrefill(r)); return }
-
+  _via = 'search'
+  if (!r.id) { _openWithPrefill(cardPrefill(r)); return }
   _setStatus('Fetching card details…')
-
-  const [detailResult, imageResult] = await Promise.allSettled([
-    cardsight.catalog.cards.get(r.id).then(({ data }) => data),
-    cardsight.images.getCard(r.id, { format: 'json' }),
-  ])
-
+  const picture = catalogPicture(r.id)
+  const { data } = await cardsight.catalog.cards.get(r.id).catch(() => ({}))
   _setStatus('')
-
-  // Merge detail fields on top of the lightweight search result
-  const detail = detailResult.status === 'fulfilled' ? detailResult.value : null
-  const imgData = imageResult.status === 'fulfilled' ? imageResult.value?.data : null
-
-  const attrs  = (detail?.attributes || []).map(a => a.toLowerCase())
-  const prefill = {
-    year:         detail?.releaseYear || r.year || '',
-    set:          detail?.setName     || r.setName || '',
-    manufacturer: detail?.manufacturer || r.manufacturerName || '',
-    number:       detail?.number      || '',
-    numbered:     !!(detail?.numberedTo),
-    rc:           attrs.some(a => a === 'rc' || a === 'rookie'),
-    auto:         attrs.some(a => a.includes('auto')),
-    mem:          attrs.some(a => a.includes('mem') || a.includes('patch') || a.includes('relic')),
-    sport:        _sportFromReleaseName(detail?.releaseName || r.releaseName) || '',
-    playerName:   detail?.name || r.name || '',
-    team:         detail?.description || '',
-    imageFile:    imgData?.data ? _dataUriToFile(imgData.data, 'card.jpg') : null,
-    imagePreview: imgData?.data || null,
-    cardsightId:  detail?.id || r.id || '',
-  }
-
-  _openWithPrefill(prefill)
-}
-
-function _searchPrefill(r) {
-  return {
-    year:         r.year || '',
-    set:          r.setName || '',
-    manufacturer: r.manufacturerName || '',
-    sport:        _sportFromReleaseName(r.releaseName) || '',
-    playerName:   r.name || '',
-    cardsightId:  r.id || '',
-  }
-}
-
-function _dataUriToFile(dataUri, filename) {
-  try {
-    const [meta, b64] = dataUri.split(',')
-    const mime = meta.match(/:(.*?);/)[1]
-    const bytes = atob(b64)
-    const arr = new Uint8Array(bytes.length)
-    for (let i = 0; i < bytes.length; i++) arr[i] = bytes.charCodeAt(i)
-    return new File([arr], filename, { type: mime })
-  } catch (_) { return null }
+  if (!_isOpen()) return
+  _openWithPrefill({ ...cardPrefill({ ...r, year: '', manufacturer: '', ...data }), picture })
 }
 
 // ── Scan / identify ────────────────────────────────────────────────────────
 export async function doCardScan(file) {
   if (!file) return
-  _clearResults()
-  _setStatus('Identifying card…')
+  _via = 'scan'
+  _forgetScan()
+  const scan = _scan = { file, url: URL.createObjectURL(file) }
+  _setStatus('')
+  document.getElementById('csResults').innerHTML = `
+    <div class="cs-scan-card">
+      <img class="cs-scan-img" src="${scan.url}" alt="">
+      <div class="cs-scan-info cs-scanning"><span class="material-symbols-outlined cf2-spin">progress_activity</span>Identifying…</div>
+    </div>`
 
-  try {
-    const { data, error } = await cardsight.identify.card(file)
-    if (error?.error === 'budget') { _setStatus('Monthly Cardsight limit reached — enter the card manually', true); return }
-    if (error || !data) { _setStatus('Could not identify card', true); return }
+  const { data, error } = await identifyPhoto(file).catch(error => ({ error }))
+  if (scan !== _scan || !_isOpen()) return // closed, or another photo since
 
-    const detections = data.detections || []
-    if (!detections.length) { _setStatus('No card detected — try a clearer photo', true); return }
-
-    _setStatus('')
-    if (_scanObjectUrl) URL.revokeObjectURL(_scanObjectUrl)
-    _scanObjectUrl = URL.createObjectURL(file)
-    _renderScanResults(detections, file, _scanObjectUrl)
-  } catch (e) {
-    _setStatus(e?.message || 'Scan failed', true)
+  const found = data?.detections || []
+  // A slab whose card wasn't recognised comes back with only its label
+  const top = found.find(d => d.card?.name) || found[0]
+  if (error || !top) {
+    _scanFailed(error?.error === 'budget' ? 'Monthly Cardsight limit reached.'
+      : error ? "Couldn't identify the card." : 'No card found in the photo.')
+    return
   }
+  if (!top.card?.name) { _use(top.card || {}, top.grading); return }
+  _renderScanResults(top)
+  // Sure of it: straight to the form. "Not this card?" there comes back here.
+  if (top.confidence === 'High') _use(top.card, top.grading)
 }
 
-function _renderScanResults(detections, file, imgUrl) {
-  const el = document.getElementById('csResults')
-  const top = detections[0]
-  const card = top.card
-  const grading = top.grading
-
-  const metaParts = [card.year, card.setName || card.releaseName, card.manufacturer].filter(Boolean)
-  if (card.number) metaParts.push(`#${card.number}`)
-  const parallel = card.parallel ? `<span class="cs-parallel-tag">${card.parallel.name}</span>` : ''
-  const confClass = `cs-conf-${(top.confidence || 'low').toLowerCase()}`
-
-  let html = `
+function _scanFailed(why) {
+  document.getElementById('csResults').innerHTML = `
     <div class="cs-scan-card">
-      <img class="cs-scan-img" src="${imgUrl}" alt="Scanned card">
+      <img class="cs-scan-img" src="${_scan.url}" alt="">
       <div class="cs-scan-info">
-        <div class="cs-result-name">${card.name || 'Unknown'}${parallel}</div>
-        <div class="cs-result-meta">${metaParts.join(' · ')}</div>
-        ${grading ? `<div class="cs-result-meta">${grading.company?.name || ''} ${grading.grade?.value || ''}</div>` : ''}
-        <span class="cs-conf-badge ${confClass}">${top.confidence}</span>
+        <div class="cs-result-name">${why}</div>
+        <div class="cs-result-meta">Try another photo, or enter it manually. Your photo is kept.</div>
+      </div>
+    </div>`
+}
+
+function _renderScanResults(top) {
+  const el = document.getElementById('csResults')
+  // Other cards it could be, best first
+  const cards = [top.card, ...(top.card.suggestions || [])]
+  const line = c => [c.year, c.setName || c.releaseName, c.number && `#${c.number}`].filter(Boolean).join(' · ')
+  const g = _scan.grading = top.grading
+  el.innerHTML = `
+    <div class="cs-scan-card" data-pick="0" role="button">
+      <img class="cs-scan-img" src="${_scan.url}" alt="">
+      <div class="cs-scan-info">
+        <div class="cs-result-name">${escapeAttr(top.card.name)}</div>
+        <div class="cs-result-meta">${escapeAttr(line(top.card))}</div>
+        ${g ? `<div class="cs-result-meta">${escapeAttr([g.company?.name, g.grade?.value].filter(Boolean).join(' '))}</div>` : ''}
+        <button type="button" class="cf2-photo-action">Use this card</button>
       </div>
     </div>
-    <button class="expressive-btn" id="csUseCard" style="background:var(--md-primary);color:#fff;height:52px;border-radius:26px;margin-top:4px;">Use This Card</button>`
-
-  const alts = detections.slice(1)
-  if (alts.length) {
-    html += `<div class="cs-alt-label">Other possibilities</div>`
-    html += alts.map((det, i) => {
-      const c = det.card
-      const m = [c.year, c.setName || c.releaseName].filter(Boolean).join(' · ')
-      return `<div class="cs-result-item" data-alt="${i}">
+    ${cards.length > 1 ? '<div class="cs-alt-label">Or is it one of these?</div>' : ''}
+    ${cards.slice(1).map((c, i) => `
+      <div class="cs-result-item" data-pick="${i + 1}" role="button">
         <div class="cs-result-body">
-          <div class="cs-result-name">${c.name || 'Unknown'}</div>
-          <div class="cs-result-meta">${m}</div>
+          <div class="cs-result-name">${escapeAttr(c.name || 'Unknown')}</div>
+          <div class="cs-result-meta">${escapeAttr(line(c))}</div>
         </div>
         <span class="material-symbols-outlined cs-chevron">chevron_right</span>
-      </div>`
-    }).join('')
-  }
-
-  el.innerHTML = html
-
-  document.getElementById('csUseCard').addEventListener('click', () =>
-    _selectDetection(top, file, grading))
-
-  el.querySelectorAll('[data-alt]').forEach(item => {
-    item.addEventListener('click', () =>
-      _selectDetection(detections[+item.dataset.alt + 1], file, null))
-  })
+      </div>`).join('')}`
+  el.querySelectorAll('[data-pick]').forEach(e => { e.onclick = () => _use(cards[+e.dataset.pick], g) })
 }
 
-async function _selectDetection(detection, file, grading) {
-  const card = detection.card
-  const g = grading || detection.grading
-
-  let imageFile = file
-  let imagePreview = _scanObjectUrl
-
-  if (card.id) {
-    _setStatus('Fetching official card image…')
-    try {
-      const { data } = await cardsight.images.getCard(card.id, { format: 'json' })
-      if (data?.data) {
-        imageFile    = _dataUriToFile(data.data, 'card.jpg')
-        imagePreview = data.data
-      }
-    } catch (_) {}
-    _setStatus('')
-  }
-
+function _use(card, grading) {
   _openWithPrefill({
-    year:           card.year || '',
-    set:            card.setName || '',
-    manufacturer:   card.manufacturer || '',
-    number:         card.number || '',
-    numbered:       !!card.numberedTo || !!(card.parallel?.numberedTo),
-    sport:          _sportFromReleaseName(card.releaseName || card.setName) || '',
-    playerName:     card.name || '',
-    gradingCompany: g?.company?.name || '',
-    grade:          g?.grade?.value || '',
-    imageFile,
-    imagePreview,
-    cardsightId:    card.id || '',
+    ...cardPrefill(card, grading),
+    imageFile:    _scan.file,
+    imagePreview: _scan.url,
+    picture:      card.id ? catalogPicture(card.id) : null,
+    // Back to the matches as they were
+    onNotThis:    card.name ? () => openSheet('cardSearchSheet') : null,
   })
 }
 
 // ── Handoff to card form ───────────────────────────────────────────────────
 function _openWithPrefill(prefill) {
   closeCardSearch()
-  // Keep scrim alive — openCardForm will re-assert it
   openCardForm(null, _ctx, prefill)
 }
 
 // ── Wire up DOM events ─────────────────────────────────────────────────────
 export function initCardSearch() {
   const searchBtn = document.getElementById('csSearchBtn')
-  const scanBtn   = document.getElementById('csScanBtn')
   const manualBtn = document.getElementById('csManualBtn')
   const input     = document.getElementById('cs_query')
   const clearBtn  = document.getElementById('cs_clear')
-  const fileInput = document.getElementById('cs_fileInput')
 
   if (!searchBtn) return
 
@@ -320,13 +245,17 @@ export function initCardSearch() {
     input.focus()
   })
 
-  scanBtn.addEventListener('click', () => fileInput.click())
-  fileInput.addEventListener('change', () => {
-    const file = fileInput.files[0]
-    if (file) { doCardScan(file); fileInput.value = '' }
-  })
+  // Two inputs: only one with `capture` opens the camera, and only one
+  // without it offers photos already taken
+  for (const [btn, input] of [['csScanBtn', 'cs_fileInput'], ['csPickBtn', 'cs_pickInput']]) {
+    const el = document.getElementById(input)
+    document.getElementById(btn).addEventListener('click', () => { _input = input; el.click() })
+    el.addEventListener('change', () => { const file = el.files[0]; el.value = ''; doCardScan(file) })
+  }
 
   manualBtn.addEventListener('click', () => {
+    if (_scan) return _use({}, _scan.grading) // the photo comes along
+    _via = 'manual'
     closeCardSearch()
     openCardForm(null, _ctx)
   })

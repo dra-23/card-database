@@ -177,7 +177,7 @@ export function sheetTransformY(px, sheet) {
 }
 
 export function escapeAttr(str) {
-  return (str || '').replace(/&/g, '&amp;').replace(/"/g, '&quot;')
+  return (str || '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;')
 }
 
 // Caption for the placeholder that replaces a card image if it fails to load

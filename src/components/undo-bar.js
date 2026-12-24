@@ -2,7 +2,7 @@
 // (mark sold, undo sale, delete). One at a time: a new one replaces the last.
 let _current = null
 
-export function showUndo(message, onUndo, { timeout = 6000 } = {}) {
+export function showUndo(message, onUndo, { timeout = 6000, label = 'Undo' } = {}) {
   _current?.dismiss()
 
   const bar = document.createElement('div')
@@ -15,7 +15,7 @@ export function showUndo(message, onUndo, { timeout = 6000 } = {}) {
   const btn = document.createElement('button')
   btn.type = 'button'
   btn.className = 'undo-bar-btn'
-  btn.textContent = 'Undo'
+  btn.textContent = label
   bar.append(text, btn)
   document.body.appendChild(bar)
   requestAnimationFrame(() => bar.classList.add('show'))

@@ -9,7 +9,6 @@ import { photo } from './utils.js'
 //
 //   savePhoto('Cards', cardId, 'App Image', 'cards', file)
 
-const MAX_SIDE = 1600
 const RETRY_MS = 30_000
 const GIVE_UP_MS = 7 * 24 * 60 * 60 * 1000 // the card was deleted for good
 
@@ -32,10 +31,10 @@ async function store(mode, run) {
 const keyOf = (col, id, field) => `${col}/${id}/${field}`
 
 // ── Shrinking ──────────────────────────────────────────────────────────────
-export async function shrink(file) {
+export async function shrink(file, maxSide = 1600) {
   try {
     const bmp = await createImageBitmap(file)
-    const scale = Math.min(1, MAX_SIDE / Math.max(bmp.width, bmp.height))
+    const scale = Math.min(1, maxSide / Math.max(bmp.width, bmp.height))
     if (scale === 1 && file.size < 700_000) return file
     const canvas = document.createElement('canvas')
     canvas.width = Math.round(bmp.width * scale)

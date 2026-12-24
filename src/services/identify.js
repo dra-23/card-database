@@ -1,0 +1,64 @@
+import * as state from '../state.js'
+import { cardsight } from '../cardsight.js'
+import { shrink } from '../photos.js'
+import { slabFields } from '../utils.js'
+
+// Recognising a card from a photo, and turning what Cardsight says about a
+// card into form fields (`prefill` for openCardForm).
+
+const SPORTS = ['Baseball', 'Basketball', 'Football', 'Hockey', 'Golf', 'Soccer']
+export const sportFromName = name =>
+  SPORTS.find(s => (name || '').toLowerCase().includes(s.toLowerCase())) || ''
+
+// "Ronald Acuña Jr." and "ronald acuna jr" are the same player
+const plain = s => (s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()
+export const findPlayer = name => {
+  const n = plain(name)
+  return n ? state.ALL_PLAYERS.find(p => plain(p.Player || p.id) === n || plain(p.id) === n) : undefined
+}
+
+/** { data, error } from Cardsight. A camera photo is several MB; 2000px is
+ *  plenty to recognise a card and read a slab label, and uploads far quicker. */
+export async function identifyPhoto(file) {
+  const small = await shrink(file, 2000)
+  return cardsight.identify.card(small instanceof File ? small : new File([small], 'card.jpg', { type: small.type }))
+}
+
+/** `card`: from a photo, a suggestion or the catalog. `grading`: the slab label */
+export function cardPrefill(card, grading) {
+  const tags = (card.attributes || []).map(a => String(a).toLowerCase())
+  const company = grading?.company?.name || ''
+  return {
+    year:         card.year || card.releaseYear || '',
+    set:          card.setName || '',
+    manufacturer: card.manufacturer || card.manufacturerName || '',
+    number:       card.number || '',
+    sport:        sportFromName(card.releaseName) || sportFromName(card.setName),
+    team:         card.description || '',
+    playerName:   card.name || '',
+    numbered:     !!(card.numberedTo || card.parallel?.numberedTo),
+    rc:           tags.some(a => a === 'rc' || a.includes('rookie')),
+    auto:         tags.some(a => a === 'au' || a.includes('auto')),
+    mem:          tags.some(a => a === 'gu' || /mem|patch|relic|game-used/.test(a)),
+    gradingCompany: company,
+    grade:        grading?.grade?.value || '',
+    // Cert number, subgrades, label tier
+    slab:         company ? { company, fields: slabFields(grading) } : null,
+    // Possible versions, best first; offered in the form, never filled in
+    parallels:    [...new Set([card.parallel, ...(card.parallelSuggestions || [])].map(p => p?.name).filter(Boolean))].slice(0, 4),
+    cardsightId:  card.id || '',
+  }
+}
+
+/** The catalog's picture of a card: { file, preview }, or null */
+export async function catalogPicture(id) {
+  if (!id) return null
+  try {
+    const { data } = await cardsight.images.getCard(id, { format: 'json' })
+    if (!data?.data) return null
+    const [meta, b64] = data.data.split(',')
+    const type = meta.match(/:(.*?);/)[1]
+    const file = new File([Uint8Array.from(atob(b64), c => c.charCodeAt(0))], 'card.jpg', { type })
+    return { file, preview: data.data }
+  } catch { return null }
+}

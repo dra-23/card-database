@@ -15,7 +15,7 @@ import { initGradeDropdown, openCardForm, saveCard, handleFileSelect, setFormFla
 import { openPlayerForm, savePlayer, handlePlayerFileSelect, createPlayerEditSheet, openPlayerEditMenu, closePlayerEdit } from './components/player-forms.js'
 import { createOverflowMenu, openRowMenu, showDeleteConfirm } from './components/overflow-menu.js'
 import { openPSASheet, closePSASheet, fetchPopulation, savePSAData, scanSlab, pickSlabPhoto, removeSlabPhoto } from './components/psa-sheet.js'
-import { openCardSearch, closeCardSearch, initCardSearch } from './components/card-search.js'
+import { openCardSearch, closeCardSearch, initCardSearch, nextCard } from './components/card-search.js'
 import { openLightbox, closeLightbox, isLightboxOpen, initLightbox } from './components/lightbox.js'
 import { openBadgePicker, closeBadgePicker, initBadgePicker } from './components/badge-picker.js'
 import { closeCardsightLink, initCardsightLink } from './components/cardsight-link.js'
@@ -182,8 +182,8 @@ function startApp() {
   // + in the bottom bar
   const _fabAction = () => {
     if (state.selectedPlayer) openCardSearch('player')
-    else if (state.currentPage === 'collection') openCardSearch('collection')
-    else openPlayerForm()
+    else if (state.currentPage === 'players') openPlayerForm()
+    else openCardSearch('collection')
   }
   document.getElementById('nav-fab')?.addEventListener('click', _fabAction)
 
@@ -307,6 +307,7 @@ function wireNavButtons() {
 // ── Wire form buttons ──────────────────────────────────────────────────────
 function wireFormButtons() {
   document.getElementById('btnSaveCard')?.addEventListener('click', () => saveCard())
+  document.getElementById('btnSaveNext')?.addEventListener('click', () => saveCard(nextCard))
   document.getElementById('btnSavePlayer')?.addEventListener('click', savePlayer)
   initChoiceChips()
   initCardForm()

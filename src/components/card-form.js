@@ -1,20 +1,10 @@
 import { db, doc, setDoc, collection, deleteField } from '../firebase.js'
 import { savePhoto } from '../photos.js'
 import * as state from '../state.js'
-import { isOwned, getCleanImg, syncChoice, slabFields } from '../utils.js'
+import { isOwned, getCleanImg, syncChoice } from '../utils.js'
 import { openSheet, closeAllForms } from '../gestures.js'
-import { cardsight } from '../cardsight.js'
-
-const _SPORT_KW = [
-  ['baseball','Baseball'],['basketball','Basketball'],['football','Football'],
-  ['hockey','Hockey'],['golf','Golf'],['soccer','Soccer'],
-]
-function _sportFromName(name) {
-  if (!name) return ''
-  const n = name.toLowerCase()
-  for (const [kw, sport] of _SPORT_KW) { if (n.includes(kw)) return sport }
-  return ''
-}
+import { identifyPhoto, cardPrefill, findPlayer } from '../services/identify.js'
+import { showUndo } from './undo-bar.js'
 
 // Photo button + AI status line beside the thumbnail
 function _setPhotoStatus(status, note = '') {
@@ -40,61 +30,96 @@ function _setPhotoStatus(status, note = '') {
 }
 
 async function _identifyAndPrefill(file) {
+  const form = _formNo
   _setPhotoStatus('identifying')
   _pendingSlab = null
-
-  try {
-    const { data, error } = await cardsight.identify.card(file)
-    if (error || !data?.detections?.length) {
-      _setPhotoStatus('nomatch', error?.error === 'budget' ? 'Monthly AI limit reached' : '')
-      return
-    }
-
-    const top     = data.detections[0]
-    const card    = top.card
-    const grading = top.grading
-
-    const fill = (id, val) => {
-      if (!val) return
-      const el = document.getElementById(id)
-      if (el && !el.value) el.value = val
-    }
-
-    fill('f_year',         card.year ? String(card.year) : '')
-    fill('f_set',          card.setName || '')
-    fill('f_number',       card.number  ? String(card.number) : '')
-    fill('f_manufacturer', card.manufacturer || '')
-
-    const sport   = _sportFromName(card.releaseName || card.setName)
-    const sportEl = document.getElementById('f_sport')
-    if (sport && sportEl && !sportEl.value) sportEl.value = sport
-
-    if (card.name) {
-      const playerSel = document.getElementById('f_player')
-      if (playerSel && !playerSel.value) {
-        const match = state.ALL_PLAYERS.find(p =>
-          (p.Player || '').toLowerCase() === (card.name || '').toLowerCase()
-        )
-        if (match) { playerSel.value = match.id; playerSel.dispatchEvent(new Event('change')) }
-      }
-    }
-
-    const gradingEl = document.getElementById('f_grading')
-    if (grading?.company?.name && gradingEl && gradingEl.value === 'Raw') {
-      setGrading(grading.company.name)
-      if (grading.grade?.value) document.getElementById('f_grade').value = grading.grade.value
-    }
-    // Cert number, subgrades, label tier: saved with the new card if it's
-    // still graded by the same company when saved
-    if (grading?.company?.name) _pendingSlab = { company: grading.company.name, fields: slabFields(grading) }
-
-    if (card.numberedTo || card.parallel?.numberedTo) setFormFlag('numbered', true)
-    if (card.id) _pendingCardsightId = card.id
-
-    _setPhotoStatus('matched')
-  } catch (_) {
-    _setPhotoStatus('nomatch')
+  const { data, error } = await identifyPhoto(file).catch(error => ({ error }))
+  if (form !== _formNo) return // another card's form by now
+  const found = data?.detections?.[0]
+  if (error || !found) {
+    _setPhotoStatus('nomatch', error?.error === 'budget' ? 'Monthly AI limit reached' : '')
+    return
   }
+  _applyPrefill(cardPrefill(found.card || {}, found.grading), { keepTyped: true })
+  _setPhotoStatus(found.card?.name ? 'matched' : 'nomatch')
+}
+
+// Fills the form from what was found. `keepTyped`: leave what's already there.
+function _applyPrefill(p, { keepTyped = false } = {}) {
+  const el = id => document.getElementById(id)
+  const fill = (id, val) => { if (val && !(keepTyped && el(id).value)) el(id).value = val }
+  fill('f_year', p.year)
+  fill('f_set', p.set)
+  fill('f_manufacturer', p.manufacturer)
+  fill('f_number', p.number)
+  fill('f_sport', p.sport)
+  for (const flag of ['numbered', 'rc', 'auto', 'mem']) if (p[flag]) setFormFlag(flag, true)
+  if (p.gradingCompany && el('f_grading').value === 'Raw') {
+    setGrading(p.gradingCompany)
+    if (p.grade) el('f_grade').value = p.grade
+  }
+  if (p.slab) _pendingSlab = p.slab
+  if (p.cardsightId) _pendingCardsightId = p.cardsightId
+
+  const player = el('f_player'), match = findPlayer(p.playerName)
+  if (match && match.id !== player.value && !(keepTyped && player.value && !player.disabled)) {
+    // Also when adding from another player's page: the card says who it is
+    _lockPlayer(false)
+    player.value = match.id
+  } else if (!match && p.playerName && !player.value) {
+    player.value = NEW_PLAYER
+    el('f_newplayer').value = p.playerName
+  }
+  _playerChanged()
+  if (p.team && !(keepTyped && el('f_team').value)) _pickTeam(p.team)
+  _showParallels(p.parallels || [])
+}
+
+function _pickTeam(team) {
+  const sel = document.getElementById('f_team')
+  if (![...sel.options].some(o => o.value === team)) sel.prepend(new Option(team, team))
+  sel.value = team
+}
+
+// Prices and pop are looked up for the version named in Set ("Prizm Silver")
+function _showParallels(names) {
+  const row = document.getElementById('f_parallels')
+  row.replaceChildren(...names.map(name => {
+    const b = document.createElement('button')
+    b.type = 'button'
+    b.className = 'cf2-chip'
+    b.textContent = name
+    b.setAttribute('aria-pressed', 'false')
+    b.onclick = () => {
+      const set = document.getElementById('f_set'), on = !b.classList.contains('on')
+      row.querySelectorAll('.on').forEach(o => {
+        if (set.value.endsWith(' ' + o.textContent)) set.value = set.value.slice(0, -o.textContent.length - 1)
+        o.classList.remove('on'); o.setAttribute('aria-pressed', 'false')
+      })
+      if (!on) return
+      set.value = `${set.value.trim()} ${name}`.trim()
+      b.classList.add('on'); b.setAttribute('aria-pressed', 'true')
+    }
+    return b
+  }))
+  document.getElementById('f_parallels_field').style.display = names.length ? '' : 'none'
+}
+
+// ── Player ─────────────────────────────────────────────────────────────────
+const NEW_PLAYER = '+new'
+
+function _lockPlayer(locked) {
+  document.getElementById('f_player').disabled = locked
+  document.getElementById('f_player_field').classList.toggle('read-only', locked)
+}
+
+function _playerChanged() {
+  const pid = document.getElementById('f_player').value
+  document.getElementById('f_newplayer').style.display = pid === NEW_PLAYER ? '' : 'none'
+  const teams = [...new Set(state.ALL_CARDS.filter(c => c.Player === pid).map(c => c.Team).filter(Boolean))]
+  document.getElementById('f_team').replaceChildren(...teams.map(t => new Option(t, t)), new Option('(New Team...)', ''))
+  const sport = document.getElementById('f_sport')
+  if (!sport.value) sport.value = state.playerById(pid)?.Sport || ''
 }
 
 // Grading company chips (hidden #f_grading). Grade only applies to slabs.
@@ -119,7 +144,13 @@ function _showError(fieldId, show) {
 export function initCardForm() {
   document.getElementById('f_grading')?.addEventListener('change', _syncGradeField)
   document.getElementById('imagePreviewContainer')?.addEventListener('click', () => document.getElementById('f_fileInput').click())
-  document.getElementById('f_player')?.addEventListener('change', () => _showError('f_player_field', false))
+  document.getElementById('f_player')?.addEventListener('change', () => {
+    _showError('f_player_field', false)
+    _playerChanged()
+    if (document.getElementById('f_player').value === NEW_PLAYER) document.getElementById('f_newplayer').focus()
+  })
+  document.getElementById('f_newplayer')?.addEventListener('input', () => _showError('f_player_field', false))
+  document.getElementById('f_notthis')?.addEventListener('click', () => { closeAllForms(); _onNotThis?.() })
 }
 
 // ── Grade dropdown init ────────────────────────────────────────────────────
@@ -232,12 +263,21 @@ function attachSuggest(inputId, listId, rawValues) {
   })
 }
 
-// ── Save card ──────────────────────────────────────────────────────────────
-let _pendingImageFile    = null  // set by card-search when scan image should be uploaded
-let _pendingCardsightId  = null  // set by card-search when a CardSight result is selected
-let _pendingSlab         = null  // { company, fields } read from a slab photo by identify
+// ── The form being filled in ───────────────────────────────────────────────
+let _formNo              = 0     // which opening of the form this is
+let _newId               = null  // id the new card will have, kept if a save is retried
+let _pendingImageFile    = null  // photo from the scan sheet, or the catalog's picture
+let _pendingPicture      = null  // promise of the catalog's picture, still on its way
+let _pendingCardsightId  = null
+let _pendingSlab         = null  // { company, fields } read from a slab photo
+let _onNotThis           = null  // back to the other matches
 
-export function setPendingImageFile(file) { _pendingImageFile = file }
+function _showPreview(src) {
+  const img = document.getElementById('f_imagePreview')
+  img.src = src || ''
+  img.style.display = src ? 'block' : 'none'
+  document.getElementById('previewPlaceholder').style.display = src ? 'none' : ''
+}
 
 // ── Open card form (add or edit) ───────────────────────────────────────────
 export function openCardForm(cardId = null, formCtx = null, prefill = null) {
@@ -250,28 +290,29 @@ export function openCardForm(cardId = null, formCtx = null, prefill = null) {
     contextPlayer = state.selectedPlayer
   }
 
+  _formNo++
   const isEdit = !!cardId
   const editCard = isEdit ? state.ALL_CARDS.find(x => x.id === cardId) : null
   document.getElementById('cardFormTitle').innerText = isEdit ? 'Edit card' : 'Add card'
   document.getElementById('cardFormSub').innerText = editCard
     ? [contextPlayer?.Player, [editCard.Year, editCard.Set].filter(Boolean).join(' ') + (editCard.Number ? ` #${editCard.Number}` : '')].filter(Boolean).join(' · ')
-    : contextPlayer && ctx === 'player' ? `For ${contextPlayer.Player || contextPlayer.id}` : 'Snap a photo and AI fills in the details'
+    : contextPlayer && ctx === 'player' ? `For ${contextPlayer.Player || contextPlayer.id}` : prefill?.onNotThis ? 'Check the details, then add it' : 'Snap a photo and AI fills in the details'
   document.getElementById('f_cardId').value = cardId || ''
 
   const saveBtn = document.getElementById('btnSaveCard')
   saveBtn.disabled = false
   saveBtn.innerText = isEdit ? 'Save changes' : 'Add card'
+  // Adding: "Add & next" takes Cancel's place (the ✕ closes the form)
+  document.getElementById('cardFormSheet').classList.toggle('adding', !isEdit)
+  document.getElementById('btnSaveNext').style.display = isEdit ? 'none' : ''
+  document.getElementById('cancelCardFormBtn').style.display = isEdit ? '' : 'none'
   document.getElementById('f_owned').checked = editCard ? isOwned(editCard) : true
   _showError('f_player_field', false)
   document.querySelector('#cardFormSheet .cf2-scroll').scrollTop = 0
 
   // Photo always starts from this card's own image (or none) — never a
   // leftover preview from the last card opened
-  const preview = document.getElementById('f_imagePreview')
-  const existingImg = editCard ? getCleanImg(editCard['App Image']) : ''
-  preview.src = existingImg || ''
-  preview.style.display = existingImg ? 'block' : 'none'
-  document.getElementById('previewPlaceholder').style.display = existingImg ? 'none' : ''
+  _showPreview(editCard ? getCleanImg(editCard['App Image']) : '')
   document.getElementById('f_fileInput').value = ''
 
   // Custom suggest dropdowns for Set and Manufacturer
@@ -283,29 +324,14 @@ export function openCardForm(cardId = null, formCtx = null, prefill = null) {
   const sortedPlayers = [...state.ALL_PLAYERS].sort((a, b) => (a.Player || a.id).localeCompare(b.Player || b.id))
   const blankOpt    = ctx === 'collection' && !isEdit ? '<option value="">Select player...</option>' : ''
   playerSel.innerHTML = blankOpt + sortedPlayers.map(p => `<option value="${p.id}">${p.Player || p.id}</option>`).join('')
+    + (isEdit ? '' : `<option value="${NEW_PLAYER}">New player…</option>`)
+  document.getElementById('f_newplayer').value = ''
 
-  if (ctx === 'player' && contextPlayer) {
-    playerSel.value = contextPlayer.id
-    playerSel.disabled = true
-    document.getElementById('f_player_field').classList.add('read-only')
-  } else if (isEdit && contextPlayer) {
-    playerSel.value = contextPlayer.id
-    playerSel.disabled = false
-    document.getElementById('f_player_field').classList.remove('read-only')
-  } else {
-    playerSel.value = ''
-    playerSel.disabled = false
-    document.getElementById('f_player_field').classList.remove('read-only')
-  }
-
-  function refreshTeams() {
-    const pid   = playerSel.value
-    const teams = [...new Set(state.ALL_CARDS.filter(c => c.Player === pid).map(c => c.Team).filter(Boolean))]
-    document.getElementById('f_team').innerHTML =
-      teams.map(t => `<option value="${t}">${t}</option>`).join('') + '<option value="">(New Team...)</option>'
-  }
-  playerSel.onchange = refreshTeams
-  refreshTeams()
+  playerSel.value = contextPlayer && (isEdit || ctx === 'player') ? contextPlayer.id : ''
+  _lockPlayer(ctx === 'player' && !!contextPlayer)
+  document.getElementById('f_sport').value = '' // follows the player
+  _showParallels([])
+  _playerChanged()
 
   if (isEdit) {
     const c = editCard
@@ -327,56 +353,38 @@ export function openCardForm(cardId = null, formCtx = null, prefill = null) {
     setFormFlag('numbered', c.Numbered === true || c.Numbered === 'true')
   } else {
     ;['f_year','f_set','f_number','f_manufacturer','f_price','f_url'].forEach(id => { document.getElementById(id).value = '' })
-    document.getElementById('f_sport').value   = (ctx === 'player' && contextPlayer) ? (contextPlayer.Sport || '') : ''
     setGrading('Raw')
     setFormFlag('rc', false); setFormFlag('auto', false)
     setFormFlag('mem', false); setFormFlag('numbered', false)
     document.getElementById('f_serialnumber').value = ''
+    _newId              = doc(collection(db, 'Cards')).id
     _pendingImageFile   = null
+    _pendingPicture     = null
     _pendingCardsightId = null
     _pendingSlab        = null
 
-    // Apply CardSight prefill if provided
     if (prefill) {
-      if (prefill.year)         document.getElementById('f_year').value = prefill.year
-      if (prefill.set)          document.getElementById('f_set').value = prefill.set
-      if (prefill.manufacturer) document.getElementById('f_manufacturer').value = prefill.manufacturer
-      if (prefill.number)       document.getElementById('f_number').value = prefill.number
-      if (prefill.sport)        document.getElementById('f_sport').value = prefill.sport
-      if (prefill.numbered)     setFormFlag('numbered', true)
-      if (prefill.rc)           setFormFlag('rc',   true)
-      if (prefill.auto)         setFormFlag('auto', true)
-      if (prefill.mem)          setFormFlag('mem',  true)
-      if (prefill.gradingCompany) {
-        setGrading(prefill.gradingCompany)
-        if (prefill.grade) document.getElementById('f_grade').value = prefill.grade
-      }
+      _applyPrefill(prefill)
       if (prefill.imageFile) {
         _pendingImageFile = prefill.imageFile
-        document.getElementById('f_imagePreview').src           = prefill.imagePreview || ''
-        document.getElementById('f_imagePreview').style.display = 'block'
-        document.getElementById('previewPlaceholder').style.display = 'none'
+        _showPreview(prefill.imagePreview)
       }
-      if (prefill.cardsightId) _pendingCardsightId = prefill.cardsightId
-      if (prefill.playerName) {
-        const match = state.ALL_PLAYERS.find(p =>
-          (p.Player || '').toLowerCase() === (prefill.playerName || '').toLowerCase()
-        )
-        if (match) { playerSel.value = match.id; refreshTeams() }
-      }
-      if (prefill.team) {
-        const teamSel = document.getElementById('f_team')
-        teamSel.value = prefill.team
-        if (!teamSel.value) {
-          const opt = document.createElement('option')
-          opt.value = prefill.team
-          opt.textContent = prefill.team
-          teamSel.insertBefore(opt, teamSel.firstChild)
-          teamSel.value = prefill.team
-        }
+      // The catalog's picture takes over when it arrives; nothing waits for it
+      if (prefill.picture) {
+        const form = _formNo
+        _pendingPicture = prefill.picture
+        prefill.picture.then(pic => {
+          if (form !== _formNo) return
+          _pendingPicture = null
+          if (!pic || document.getElementById('f_fileInput').files[0]) return
+          _pendingImageFile = pic.file
+          _showPreview(pic.preview)
+        })
       }
     }
   }
+  _onNotThis = prefill?.onNotThis || null
+  document.getElementById('f_notthis').style.display = _onNotThis ? '' : 'none'
 
   _setPhotoStatus(prefill?.cardsightId ? 'matched' : 'idle')
 
@@ -386,69 +394,102 @@ export function openCardForm(cardId = null, formCtx = null, prefill = null) {
 // ── Save card ──────────────────────────────────────────────────────────────
 let _saving = false
 
-export async function saveCard() {
+// Everything needed to save, read from the form now, so the form can move on
+// to the next card while this one is being saved
+function _readForm() {
+  const val = id => document.getElementById(id).value
+  const id = val('f_cardId')
+  let player = val('f_player'), newPlayer = null
+  if (player === NEW_PLAYER) {
+    const name = val('f_newplayer').trim(), known = findPlayer(name)
+    player = known ? known.id : name.replaceAll('/', '-') // an id can't hold a slash
+    if (!known) newPlayer = { Player: name, Sport: val('f_sport') }
+  }
+  const chosen = document.getElementById('f_fileInput').files[0]
+  const card = {
+    Player:             player,
+    Year:               val('f_year'),
+    Set:                val('f_set'),
+    Number:             val('f_number'),
+    Manufacturer:       val('f_manufacturer'),
+    Sport:              val('f_sport'),
+    Team:               val('f_team'),
+    'Grading Company':  val('f_grading'),
+    Grade:              val('f_grade'),
+    Price:              val('f_price'),
+    'Card Information': val('f_url'),
+    RC:                 val('f_rc')       === 'true',
+    Auto:               val('f_auto')     === 'true',
+    Mem:                val('f_mem')      === 'true',
+    Numbered:           val('f_numbered') === 'true',
+    SerialNumber:       val('f_serialnumber'),
+    Owned:              document.getElementById('f_owned').checked,
+  }
+  if (id) card.Patch = deleteField()
+  else {
+    card['App Image'] = ''
+    if (_pendingCardsightId) card.CardsightId = _pendingCardsightId
+    if (_pendingSlab?.company === card['Grading Company']) Object.assign(card, _pendingSlab.fields)
+  }
+  return {
+    id: id || _newId, card, newPlayer,
+    file: chosen || (id ? null : _pendingImageFile),
+    picture: id || chosen ? null : _pendingPicture,
+  }
+}
+
+async function _save({ id, card, newPlayer, file, picture }) {
+  // The photo uploads in the background and fills in 'App Image' when done
+  if (file) await savePhoto('Cards', id, 'App Image', 'cards', file)
+  await Promise.all([
+    newPlayer && setDoc(doc(db, 'Players', card.Player), newPlayer, { merge: true }),
+    setDoc(doc(db, 'Cards', id), card, { merge: true }),
+  ])
+  // Saved before the catalog's picture arrived: swap it in when it does
+  picture?.then(pic => pic && savePhoto('Cards', id, 'App Image', 'cards', pic.file)).catch(e => console.error('Picture:', e))
+}
+
+/** `next({ name, card })`: go on to the next card straight away, called within
+ *  the tap itself (a browser only opens the camera from a tap) */
+export async function saveCard(next = null) {
   if (_saving) return
 
   // Every card belongs to a player
-  if (!document.getElementById('f_player').value) {
+  const player = document.getElementById('f_player').value
+  if (!player || (player === NEW_PLAYER && !document.getElementById('f_newplayer').value.trim())) {
     _showError('f_player_field', true)
     document.getElementById('f_player_field').scrollIntoView({ behavior: 'smooth', block: 'center' })
     return
   }
-  _saving = true
+  const job = _readForm()
 
+  if (next) {
+    closeAllForms()
+    const save = () => _save(job).catch(e => {
+      console.error('saveCard error:', e)
+      showUndo(`Couldn't save ${[job.card.Year, job.card.Set].filter(Boolean).join(' ') || 'the card'}`, save, { label: 'Try again', timeout: 60_000 })
+    })
+    save()
+    next({ name: job.newPlayer?.Player || state.playerName(job.card), card: job.card })
+    return
+  }
+
+  _saving = true
   const saveBtn   = document.getElementById('btnSaveCard')
   const idleLabel = document.getElementById('f_cardId').value ? 'Save changes' : 'Add card'
-  if (saveBtn) { saveBtn.disabled = true; saveBtn.innerText = 'Saving…' }
-
-  let errorMsg = null
+  saveBtn.disabled = true
+  saveBtn.innerText = 'Saving…'
+  let failed = false
   try {
-    const id   = document.getElementById('f_cardId').value
-    const file = document.getElementById('f_fileInput').files[0] || _pendingImageFile
-    _pendingImageFile   = null
-    const cardsightId   = _pendingCardsightId
-    _pendingCardsightId = null
-    const slab          = _pendingSlab
-    _pendingSlab        = null
-    // A new card's id is chosen here, so its photo can be tied to it now
-    const target = id ? doc(db, 'Cards', id) : doc(collection(db, 'Cards'))
-    // The photo uploads in the background and fills in 'App Image' when done
-    if (file) await savePhoto('Cards', target.id, 'App Image', 'cards', file)
-
-    const playerId = document.getElementById('f_player').value
-    const cardData = {
-      Player:           playerId,
-      Year:             document.getElementById('f_year').value,
-      Set:              document.getElementById('f_set').value,
-      Number:           document.getElementById('f_number').value,
-      Manufacturer:     document.getElementById('f_manufacturer').value,
-      Sport:            document.getElementById('f_sport').value,
-      Team:             document.getElementById('f_team').value,
-      'Grading Company': document.getElementById('f_grading').value,
-      Grade:            document.getElementById('f_grade').value,
-      Price:            document.getElementById('f_price').value,
-      'Card Information': document.getElementById('f_url').value,
-      ...(id ? {} : { 'App Image': '' }),
-      RC:       document.getElementById('f_rc').value       === 'true',
-      Auto:     document.getElementById('f_auto').value     === 'true',
-      Mem:      document.getElementById('f_mem').value      === 'true',
-      Numbered:     document.getElementById('f_numbered').value === 'true',
-      SerialNumber: document.getElementById('f_serialnumber').value,
-      Owned: document.getElementById('f_owned').checked,
-      ...(cardsightId && !id ? { CardsightId: cardsightId } : {}),
-    }
-    if (slab && !id && slab.company === cardData['Grading Company']) Object.assign(cardData, slab.fields)
-
-    if (id) cardData.Patch = deleteField()
-    await setDoc(target, cardData, { merge: true })
-
+    await _save(job)
     closeAllForms()
   } catch (e) {
     console.error('saveCard error:', e)
-    errorMsg = e?.code || e?.message || 'Save failed'
+    failed = true
   } finally {
     _saving = false
-    if (saveBtn) { saveBtn.disabled = false; saveBtn.innerText = errorMsg ? `Couldn't save. Try again` : idleLabel }
+    saveBtn.disabled = false
+    saveBtn.innerText = failed ? `Couldn't save. Try again` : idleLabel
   }
 }
 
@@ -460,9 +501,7 @@ export function handleFileSelect(input) {
 
   const reader = new FileReader()
   reader.onload = e => {
-    document.getElementById('f_imagePreview').src           = e.target.result
-    document.getElementById('f_imagePreview').style.display = 'block'
-    document.getElementById('previewPlaceholder').style.display = 'none'
+    _showPreview(e.target.result)
     if (!_identifying) _setPhotoStatus('idle')
   }
   reader.readAsDataURL(file)
