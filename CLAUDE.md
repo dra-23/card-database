@@ -3,7 +3,7 @@
 ## What This Is
 **sleevd** is a sports card collection PWA. Users sign in with Google, manage a card collection organized by player, track graded cards, and get AI-powered card identification and pricing via Cardsight AI.
 
-**Stack:** Vite 5 + Vanilla JS (ES modules) + Firebase (Firestore + Storage + Auth + Hosting) + Cloud Run functions (`functions/`) for the Cardsight and PSA proxies  
+**Stack:** Vite 5 + Vanilla JS (ES modules) + Firebase (Firestore + Storage + Auth + Hosting) + a Cloud Run function (`functions/`) that proxies Cardsight  
 **Branches:** `main` is production. Work on a feature branch and open a PR into `main`; merging deploys.  
 **Run:** `npm run dev`  
 **Test:** `npm run test:e2e` drives the real app in Chromium with made-up cards (`test/`: `src/firebase.js` is swapped for `firebase-fake.js`, so keep their exports in step). Runs on every PR.  
@@ -97,7 +97,7 @@ src/
 
 test/                  — browser tests: e2e.mjs, firebase-fake.js, vite.config.js
 public/photo-sw.js     — part of the service worker: reduced photo copies, kept on the phone
-functions/index.js     — Cloud Run: `cardsight` (/api/cardsight/**); `psalookup` (/api/psa) is unused since PSA ended its free API
+functions/index.js     — Cloud Run: `cardsight` (/api/cardsight/**)
 ```
 
 ---
@@ -211,7 +211,7 @@ PopVariant ('base' | Cardsight parallel id: version picked for the pop lookup)
 ```
 Pop fields keep their `PSA` prefix but hold whichever company's pop (from Cardsight). PSA's free cert API was discontinued in Oct 2026 (paid tiers from $179/yr), so the app no longer calls it; the cert is checked on the grader's website via `registryUrl()` in `utils.js`.
 
-Adding a Cardsight endpoint means adding it to `CARDSIGHT_ALLOWED` in `functions/index.js`; merging deploys it. A new Cardsight key goes in Google Secret Manager as a new version of `CARDSIGHT_API_KEY`, then run the workflow by hand so the function picks it up. `psalookup` is not deployed by the workflow.
+Adding a Cardsight endpoint means adding it to `CARDSIGHT_ALLOWED` in `functions/index.js`; merging deploys it. A new Cardsight key goes in Google Secret Manager as a new version of `CARDSIGHT_API_KEY`, then run the workflow by hand so the function picks it up.
 A sold card keeps its `Owned` flag; `isOwned()` returns false while `Sold` is set, and `isWanted()` (unsleevd) excludes sold cards. Sale prompt + helpers live in `src/components/sold-prompt.js`.
 
 **Collection: `Players`** (document id = player name at creation; renaming changes `Player`, not the id)
