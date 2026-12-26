@@ -193,6 +193,9 @@ Long-press on any card row calls `window._openBadgePicker(cardId)`. Sheet (`#bad
 ### Home screen shortcuts
 `shortcuts` in `public/manifest.json` open `/?go=scan` or `/?go=search`, handled at the end of `startApp()`. Scan opens the add sheet: a browser only opens the camera from a tap.
 
+### Card detail layout
+Top to bottom: picture with a shadow in its own colors (`.cd2-hero-shadow`, a blurred copy kept tight behind it), name, value card (estimated value or the sale, beside the price paid), action row, details in two columns, grading, notes, then the once-in-a-while value/sale actions.
+
 ### Same-set preview in card detail
 Bottom of card detail shows other cards from same Year + Set + Sport. Tapping uses `handleCardTap(id, ctx)`.
 
