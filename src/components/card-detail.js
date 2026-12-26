@@ -21,12 +21,7 @@ const ICON_PENCIL    = `<svg width="17" height="17" viewBox="0 0 24 24" fill="no
 const ICON_ARROW     = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 17L17 7"></path><path d="M8 7h9v9"></path></svg>`
 const ICON_REFRESH   = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 10-2.3 5.7"></path><path d="M20 5v6h-6"></path></svg>`
 const ICON_LINK      = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 007.5.5l3-3a5 5 0 00-7-7l-1.7 1.7"></path><path d="M14 11a5 5 0 00-7.5-.5l-3 3a5 5 0 007 7l1.7-1.7"></path></svg>`
-const ICON_CALENDAR  = `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="2"></rect><line x1="3" y1="10" x2="21" y2="10"></line><line x1="8" y1="3" x2="8" y2="7"></line><line x1="16" y1="3" x2="16" y2="7"></line></svg>`
 const ICON_LAYERS    = `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M12 3l9 5-9 5-9-5z"></path><path d="M3 13l9 5 9-5"></path></svg>`
-const ICON_HASH      = `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><line x1="9" y1="4" x2="7" y2="20"></line><line x1="17" y1="4" x2="15" y2="20"></line><line x1="4" y1="9" x2="20" y2="9"></line><line x1="4" y1="15" x2="20" y2="15"></line></svg>`
-const ICON_BOX       = `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M21 8l-9-5-9 5 9 5 9-5z"></path><path d="M3 8v8l9 5 9-5V8"></path><line x1="12" y1="13" x2="12" y2="21"></line></svg>`
-const ICON_SPORT     = `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="12" cy="12" r="9"></circle><path d="M6 5.5c2 2 3 4.5 3 6.5s-1 4.5-3 6.5"></path><path d="M18 5.5c-2 2-3 4.5-3 6.5s1 4.5 3 6.5"></path></svg>`
-const ICON_TEAM      = `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6z"></path></svg>`
 const ICON_CHEVRON   = `<svg class="cd2-mv-chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"></path></svg>`
 const ICON_TAG       = `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20.6 12.6L12.4 20.8a2 2 0 01-2.8 0L3 14.2V4h10.2l7.4 7.4a2 2 0 010 2.8z"></path><circle cx="7.5" cy="7.5" r="1.2" fill="currentColor" stroke="none"></circle></svg>`
 
@@ -109,15 +104,15 @@ export function buildCardDetailHTML(card, ctx) {
   const tcdbUrl     = url || tcdbSearch(card, playerName)
 
   const stats = [
-    ['Year',         card.Year,                          ICON_CALENDAR],
-    ['Set',          card.Set,                            ICON_LAYERS],
-    ['Card Number',  card.Number ? `#${card.Number}` : null, ICON_HASH],
-    ['Manufacturer', card.Manufacturer,                   ICON_BOX],
-    ['Sport',        card.Sport,                          ICON_SPORT],
-    ['Team',         card.Team,                           ICON_TEAM],
-    ...(parallel ? [['Parallel', parallel, ICON_TAG]] : []),
-    ...(serial   ? [['Serial',   serial,   ICON_TAG]] : []),
-  ]
+    ['Year',         card.Year],
+    ['Set',          card.Set],
+    ['Card Number',  card.Number ? `#${card.Number}` : null],
+    ['Manufacturer', card.Manufacturer],
+    ['Sport',        card.Sport],
+    ['Team',         card.Team],
+    ['Parallel',     parallel],
+    ['Serial',       serial],
+  ].filter(([, val]) => val)
 
   const isGraded    = co && co !== 'Raw'
   const hasPSA      = isGraded && !!card.PSACert
@@ -206,55 +201,21 @@ export function buildCardDetailHTML(card, ctx) {
       }).join('')}
     </div>` : ''
 
-  const pricePaid   = card.Price ? `$${parseFloat(card.Price).toFixed(2)}` : '—'
   const fav         = isFavorite(card)
   const yearSetNum  = [card.Year, card.Set].filter(Boolean).join(' ') + (card.Number ? ` #${card.Number}` : '')
 
-  // Ambient glow: a blurred copy of the card image, so it takes the card's colors
-  const glowImg = hasPSAImages ? photo(card.PSAImage || card.PSAImageBack) : photo(card['App Image'])
+  // Card-coloured shadow: a blurred copy of the picture, right behind it
+  const shadow = url => url ? `<div class="cd2-hero-shadow" style="--shadow:url('${escapeAttr(url.replace(/'/g, '%27'))}')" aria-hidden="true"></div>` : ''
 
   const heroSection = hasPSAImages ? `
     <div class="cd2-hero-imgs">
-      ${card.PSAImage     ? `<div class="cd2-hero-img-wrap cd2-hero-img-wrap-half"><img class="cd2-hero-img cd2-psa-main-img" src="${photo(card.PSAImage, 'large')}" alt="front"></div>` : ''}
-      ${card.PSAImageBack ? `<div class="cd2-hero-img-wrap cd2-hero-img-wrap-half"><img class="cd2-hero-img cd2-psa-main-img" src="${photo(card.PSAImageBack, 'large')}" alt="back"></div>` : ''}
+      ${card.PSAImage     ? `<div class="cd2-hero-img-wrap cd2-hero-img-wrap-half">${shadow(photo(card.PSAImage))}<img class="cd2-hero-img cd2-psa-main-img" src="${photo(card.PSAImage, 'large')}" alt="front"></div>` : ''}
+      ${card.PSAImageBack ? `<div class="cd2-hero-img-wrap cd2-hero-img-wrap-half">${shadow(photo(card.PSAImageBack))}<img class="cd2-hero-img cd2-psa-main-img" src="${photo(card.PSAImageBack, 'large')}" alt="back"></div>` : ''}
     </div>` : `
     <div class="cd2-hero-img-wrap">
+      ${shadow(photo(card['App Image']))}
       <img class="cd2-hero-img cd2-single-img" src="${photo(card['App Image'], 'large')}" alt="${escapeAttr(card.Set)}" ${imgPh(card)}>
       <button type="button" class="cd2-zoom-btn" data-zoom-single aria-label="Zoom card image">${ICON_ZOOM}</button>
-    </div>`
-
-  // Market value: headline value, then what was paid and the gain, then
-  // actions as rows. The value, change and notes are painted in by
-  // _paintMarketValue / _paintAge once it's known.
-  const paidNum0 = parseFloat(card.Price)
-  const linked = !!card.CardsightId
-  const marketSection = `
-    <div class="cd2-section">
-      <div class="cd2-section-label-row">
-        <span class="cd2-section-label">Market Value</span>
-        ${linked ? `<button type="button" class="cd2-edit-icon-btn cd2-mv-refresh" data-mv-refresh aria-label="Refresh market value" title="Refresh value">${ICON_REFRESH}</button>` : ''}
-      </div>
-      <div class="cd2-card cd2-mv-card">
-        <div class="cd2-mv-hero">
-          <span class="cd2-mv-cap">Estimated value</span>
-          <div class="cd2-mv-figure">
-            <span class="cd2-mv-value ${linked ? '' : 'cd2-mv-muted'}" data-mv-value>${linked ? '—' : 'Not checked yet'}</span>
-            <span class="cd2-mv-pill" data-mv-pill hidden></span>
-          </div>
-          <div class="cd2-mv-meta"><span data-mv-note></span><span data-mv-age></span></div>
-        </div>
-        <div class="cd2-card-rows cd2-mv-rows">
-          <div class="cd2-row"><span class="cd2-row-lbl">Paid</span><span class="cd2-row-val">${paidNum0 > 0 ? fmtMoney(paidNum0) : '—'}</span></div>
-          <div class="cd2-row" data-mv-change-row hidden><span class="cd2-row-lbl">Gain / Loss</span><span class="cd2-row-val" data-mv-change></span></div>
-        </div>
-        <div class="cd2-mv-actions-list">
-          ${linked
-            ? `<button type="button" class="cd2-mv-action" data-mv-link>${ICON_LINK}<span>Cardsight match</span><span class="cd2-mv-action-hint">Change</span>${ICON_CHEVRON}</button>`
-            : `<button type="button" class="cd2-mv-action cd2-mv-action-primary" data-mv-check>${ICON_REFRESH}<span>Check current value</span>${ICON_CHEVRON}</button>
-               <button type="button" class="cd2-mv-action" data-mv-link>${ICON_LINK}<span>Match on Cardsight manually</span>${ICON_CHEVRON}</button>`}
-          ${owned ? `<button type="button" class="cd2-mv-action" data-sold-mark>${ICON_TAG}<span>Mark as sold</span>${ICON_CHEVRON}</button>` : ''}
-        </div>
-      </div>
     </div>`
 
   const sold = isSold(card)
@@ -264,28 +225,59 @@ export function buildCardDetailHTML(card, ctx) {
   const soldDate  = card.SoldDate ? new Date(`${card.SoldDate}T00:00:00`) : null
   const soldDateOk  = soldDate && !isNaN(soldDate)
   const soldDateStr = soldDateOk ? soldDate.toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' }) : '—'
-  const soldSection = sold ? `
-    <div class="cd2-section">
-      <span class="cd2-section-label">Sale</span>
-      <div class="cd2-card cd2-mv-card">
-        <div class="cd2-mv-hero">
+
+  // Value card, under the name: what it's worth (or sold for) beside what was
+  // paid. The value, change and notes are painted in by _paintMarketValue /
+  // _paintAge once it's known.
+  const linked = !!card.CardsightId
+  const paidBox = `
+          <div class="cd2-mv-side">
+            <span class="cd2-mv-cap">Paid</span>
+            <span class="cd2-mv-paid">${paidNum > 0 ? fmtMoney(paidNum) : '—'}</span>`
+  const valueCard = sold ? `
+    <div class="cd2-card cd2-mv-card">
+      <div class="cd2-mv-hero">
+        <div class="cd2-mv-main">
           <span class="cd2-mv-cap">Sold for</span>
           <div class="cd2-mv-figure">
             <span class="cd2-mv-value ${isNaN(soldPrice) ? 'cd2-mv-muted' : ''}">${isNaN(soldPrice) ? 'Price not recorded' : fmtMoney(soldPrice)}</span>
-            ${profit != null && paidNum > 0 ? `<span class="cd2-mv-pill ${profit >= 0 ? 'st-up' : 'st-down'}">${profit >= 0 ? '▲' : '▼'} ${fmtPct((profit / paidNum) * 100)}</span>` : ''}
+            ${profit != null ? `<span class="cd2-mv-pill ${profit >= 0 ? 'st-up' : 'st-down'}">${profit >= 0 ? '▲' : '▼'} ${fmtPct((profit / paidNum) * 100)}</span>` : ''}
           </div>
-        </div>
-        <div class="cd2-card-rows cd2-mv-rows">
-          <div class="cd2-row"><span class="cd2-row-lbl">Date sold</span><span class="cd2-row-val">${soldDateStr}</span></div>
-          <div class="cd2-row"><span class="cd2-row-lbl">Paid</span><span class="cd2-row-val">${paidNum > 0 ? fmtMoney(paidNum) : '—'}</span></div>
-          ${profit != null ? `<div class="cd2-row"><span class="cd2-row-lbl">Profit / Loss</span><span class="cd2-row-val ${profit >= 0 ? 'market-gain' : 'market-loss'}">${profit >= 0 ? '+' : '−'}${fmtMoney(profit)}</span></div>` : ''}
-        </div>
-        <div class="cd2-mv-actions-list">
-          <button type="button" class="cd2-mv-action" data-sold-edit>${ICON_PENCIL}<span>Edit sale</span>${ICON_CHEVRON}</button>
-          <button type="button" class="cd2-mv-action" data-sold-undo>${ICON_REFRESH}<span>Undo sale</span><span class="cd2-mv-action-hint">back to sleevd</span>${ICON_CHEVRON}</button>
+        </div>${paidBox}
+          ${profit != null ? `<span class="cd2-mv-change ${profit >= 0 ? 'market-gain' : 'market-loss'}">${profit >= 0 ? '+' : '−'}${fmtMoney(profit)}</span>` : ''}
         </div>
       </div>
-    </div>` : ''
+    </div>` : `
+    <div class="cd2-card cd2-mv-card">
+      <div class="cd2-mv-hero">
+        <div class="cd2-mv-main">
+          <span class="cd2-mv-cap">Estimated value${linked ? `<button type="button" class="cd2-edit-icon-btn cd2-mv-refresh" data-mv-refresh aria-label="Refresh market value" title="Refresh value">${ICON_REFRESH}</button>` : ''}</span>
+          <div class="cd2-mv-figure">
+            <span class="cd2-mv-value ${linked ? '' : 'cd2-mv-muted'}" data-mv-value>${linked ? '—' : 'Not checked yet'}</span>
+            <span class="cd2-mv-pill" data-mv-pill hidden></span>
+          </div>
+        </div>${paidBox}
+          <span class="cd2-mv-change" data-mv-change hidden></span>
+        </div>
+        <div class="cd2-mv-meta"><span data-mv-note></span><span data-mv-age></span></div>
+      </div>
+      ${linked ? '' : `<div class="cd2-mv-actions-list">
+        <button type="button" class="cd2-mv-action cd2-mv-action-primary" data-mv-check>${ICON_REFRESH}<span>Check current value</span>${ICON_CHEVRON}</button>
+      </div>`}
+    </div>`
+
+  // Things done once in a while
+  const moreRows = [
+    sold && `<button type="button" class="cd2-mv-action" data-sold-edit>${ICON_PENCIL}<span>Edit sale</span>${ICON_CHEVRON}</button>`,
+    sold && `<button type="button" class="cd2-mv-action" data-sold-undo>${ICON_REFRESH}<span>Undo sale</span><span class="cd2-mv-action-hint">back to sleevd</span>${ICON_CHEVRON}</button>`,
+    owned && `<button type="button" class="cd2-mv-action" data-sold-mark>${ICON_TAG}<span>Mark as sold</span>${ICON_CHEVRON}</button>`,
+    `<button type="button" class="cd2-mv-action" data-mv-link>${ICON_LINK}<span>${linked ? 'Cardsight match' : 'Match on Cardsight manually'}</span>${linked ? '<span class="cd2-mv-action-hint">Change</span>' : ''}${ICON_CHEVRON}</button>`,
+  ].filter(Boolean).join('')
+  const moreSection = `
+    <div class="cd2-section">
+      <span class="cd2-section-label">${sold ? 'Sale &amp; value' : 'Value'}</span>
+      <div class="cd2-card"><div class="cd2-mv-actions-list cd2-mv-actions-solo">${moreRows}</div></div>
+    </div>`
 
   const notesSection = notes ? `
     <div class="cd2-section">
@@ -316,7 +308,6 @@ export function buildCardDetailHTML(card, ctx) {
       </div>
     </div>
     <div class="cd2-hero">
-      ${glowImg ? `<div class="cd2-hero-glow" style="--glow:url('${escapeAttr(glowImg.replace(/'/g, '%27'))}')" aria-hidden="true"></div>` : ''}
       ${heroSection}
     </div>
 
@@ -333,23 +324,13 @@ export function buildCardDetailHTML(card, ctx) {
       </div>` : ''}
     </div>
 
+    ${valueCard}
+
     <div class="cd2-quick-actions">
-      <div class="cd2-qa-item">
-        <button type="button" class="cd2-qa-btn cd2-qa-sleeve ${owned ? 'active' : ''}" data-card-toggle="${escapeAttr(card.id)}" aria-pressed="${owned}" aria-label="Sleevd">${ICON_CHECK}</button>
-        <span class="cd2-qa-label">Sleevd</span>
-      </div>
-      <div class="cd2-qa-item">
-        <button type="button" class="cd2-qa-btn cd2-qa-fav ${fav ? 'active' : ''}" data-fav-toggle="${escapeAttr(card.id)}" aria-pressed="${fav}" aria-label="Favorite">${ICON_STAR}</button>
-        <span class="cd2-qa-label">Favorite</span>
-      </div>
-      <div class="cd2-qa-item">
-        <button type="button" class="cd2-qa-btn cd2-qa-share" data-share-btn aria-label="Share card">${ICON_SHARE}</button>
-        <span class="cd2-qa-label">Share</span>
-      </div>
-      <div class="cd2-qa-item">
-        <button type="button" class="cd2-qa-btn cd2-qa-more" data-card-menu="${escapeAttr(card.id)}" aria-label="Card options">${ICON_KEBAB}</button>
-        <span class="cd2-qa-label">Manage</span>
-      </div>
+      <button type="button" class="cd2-qa-btn cd2-qa-sleeve ${owned ? 'active' : ''}" data-card-toggle="${escapeAttr(card.id)}" aria-pressed="${owned}" aria-label="Sleevd">${ICON_CHECK}<span>Sleevd</span></button>
+      <button type="button" class="cd2-qa-btn cd2-qa-fav ${fav ? 'active' : ''}" data-fav-toggle="${escapeAttr(card.id)}" aria-pressed="${fav}" aria-label="Favorite">${ICON_STAR}<span>Favorite</span></button>
+      <button type="button" class="cd2-qa-btn cd2-qa-share" data-share-btn aria-label="Share card">${ICON_SHARE}<span>Share</span></button>
+      <button type="button" class="cd2-qa-btn cd2-qa-more" data-card-menu="${escapeAttr(card.id)}" aria-label="Card options">${ICON_KEBAB}<span>Manage</span></button>
     </div>
 
     <div class="cd2-section">
@@ -357,25 +338,18 @@ export function buildCardDetailHTML(card, ctx) {
         <span class="cd2-section-label">Card Details</span>
         <button class="cd2-edit-icon-btn" data-card-edit="${escapeAttr(card.id)}" aria-label="Edit card details">${ICON_PENCIL}</button>
       </div>
-      <div class="cd2-card">
-        <div class="cd2-card-rows">
-          ${stats.filter(([, val]) => val).map(([lbl, val, icon]) => `
-            <div class="cd2-row">
-              <span class="cd2-row-lbl">${icon}<span>${lbl}</span></span>
-              <span class="cd2-row-val">${val}</span>
-            </div>`).join('')}
-        </div>
-        <div class="cd2-card-action-row">
-          <a href="${ebayUrl}" target="_blank" rel="noopener" class="cd2-card-action cd2-btn-ebay">eBay Sold ${ICON_ARROW}</a>
-          ${tcdbUrl ? `<a href="${tcdbUrl}" target="_blank" rel="noopener" class="cd2-card-action cd2-btn-tcdb">${url ? 'TCDB' : 'Find on TCDB'} ${ICON_ARROW}</a>` : ''}
-        </div>
+      <dl class="cd2-facts">
+        ${stats.map(([lbl, val]) => `<div><dt>${lbl}</dt><dd>${val}</dd></div>`).join('')}
+      </dl>
+      <div class="cd2-links">
+        <a href="${ebayUrl}" target="_blank" rel="noopener" class="cd2-card-action cd2-btn-ebay">eBay Sold ${ICON_ARROW}</a>
+        ${tcdbUrl ? `<a href="${tcdbUrl}" target="_blank" rel="noopener" class="cd2-card-action cd2-btn-tcdb">${url ? 'TCDB' : 'Find on TCDB'} ${ICON_ARROW}</a>` : ''}
       </div>
     </div>
 
-    ${soldSection}
     ${psaSection}
-    ${marketSection}
     ${notesSection}
+    ${moreSection}
 
     ${setPreviewSection}
   `
@@ -448,12 +422,11 @@ function _paintAge(panelEl, text) {
 function _paintMarketValue(panelEl, card, value, label, note = '') {
   const valEl     = panelEl.querySelector('[data-mv-value]')
   const pillEl    = panelEl.querySelector('[data-mv-pill]')
-  const changeRow = panelEl.querySelector('[data-mv-change-row]')
   const changeEl  = panelEl.querySelector('[data-mv-change]')
   const noteEl    = panelEl.querySelector('[data-mv-note]')
   if (!valEl) return
   if (noteEl) noteEl.textContent = note
-  if (changeRow) changeRow.hidden = true
+  if (changeEl) changeEl.hidden = true
   if (pillEl) pillEl.hidden = true
   if (value == null) { valEl.textContent = label; valEl.classList.add('cd2-mv-muted'); return }
 
@@ -464,10 +437,10 @@ function _paintMarketValue(panelEl, card, value, label, note = '') {
     const diff = value - paid
     const up   = diff >= 0
     const sign = up ? '+' : '−'
-    if (changeEl && changeRow) {
+    if (changeEl) {
       changeEl.textContent = `${sign}${fmtMoney(diff)}`
-      changeEl.className = `cd2-row-val ${up ? 'market-gain' : 'market-loss'}`
-      changeRow.hidden = false
+      changeEl.className = `cd2-mv-change ${up ? 'market-gain' : 'market-loss'}`
+      changeEl.hidden = false
     }
     if (pillEl) {
       pillEl.textContent = `${up ? '▲' : '▼'} ${fmtPct((diff / paid) * 100)}`
@@ -631,9 +604,9 @@ export function renderCardPanelInto(panelEl, cardId, ctx, { keepScroll = false }
   })
 
   // Show the saved value; only spend a Cardsight call if it's never been
-  // checked or the last check is over a month old
+  // checked or the last check is over a month old (a sold card shows its sale instead)
   _showSavedMarketValue(panelEl, card)
-  if (needsAutoPrice(card)) _loadMarketValue(panelEl, card)
+  if (!isSold(card) && needsAutoPrice(card)) _loadMarketValue(panelEl, card)
 
   // Hero image(s) — click to enlarge, consistent with graded front/back
   const singleImg = panelEl.querySelector('.cd2-single-img')

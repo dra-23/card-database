@@ -540,6 +540,26 @@ async function everyday() {
   const two = (await shared(2))[1]
   check('share: just the words without a usable picture', two && !two.files && two.text.includes('Bowman'), two)
 
+  // The card's value sits under its name, and becomes the sale once it's sold
+  const valueCard = () => page.evaluate(() => {
+    const at = q => document.querySelector('#card-panel ' + q)?.getBoundingClientRect().top
+    return { text: document.querySelector('#card-panel .cd2-mv-card').innerText.replace(/\s+/g, ' '), order: at('.cd2-player-name') < at('.cd2-mv-card') && at('.cd2-mv-card') < at('.cd2-quick-actions') && at('.cd2-quick-actions') < at('.cd2-facts') }
+  })
+  // Changed as if on another device: the favorite tap brings the new data in
+  const setCard = async f => {
+    await page.evaluate(f => { window.__data.Cards = window.__data.Cards.map(c => c.id === 'c1' ? { ...c, ...f } : c) }, f)
+    await page.tap('#card-panel [data-fav-toggle]'); await wait(page, 150)
+  }
+  let v = await valueCard()
+  check('card: value and price paid are under the name', v.order && /Not checked yet Paid \$1\.00 Check current value/.test(v.text), v)
+  await setCard({ CardsightId: 'x', MarketValue: 5, MarketValueAt: Date.now() })
+  v = await valueCard()
+  check('card: a known value shows the gain', /\$5\.00 ▲ .*Paid \$1\.00 \+\$4\.00 .*Updated/.test(v.text), v)
+  await setCard({ Sold: true, SoldPrice: '3', SoldDate: '2026-12-01' })
+  v = await valueCard()
+  check('card: a sold card shows the sale', /^Sold for \$3\.00 ▲ .*Paid \$1\.00 \+\$2\.00$/.test(v.text.trim()) && await page.isVisible('#card-panel [data-sold-undo]'), v)
+  await setCard({ Sold: false, SoldPrice: '', SoldDate: '', CardsightId: '', MarketValue: null, MarketValueAt: null })
+
   // TCDB: a search for the card, and pasting the link found
   const tcdb = await page.evaluate(() => { const a = document.querySelector('#card-panel .cd2-btn-tcdb'); return [a.textContent.trim(), new URL(a.href).searchParams.get('q')] })
   check('tcdb: a card without a link has a search', tcdb.join('|') === 'Find on TCDB|site:tcdb.com 1986 Bowman #1 Player Number 7', tcdb)
