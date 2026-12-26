@@ -1,6 +1,6 @@
 import { db, doc, setDoc } from '../firebase.js'
 import * as state from '../state.js'
-import { photo, shownPhoto, getCleanImg, isOwned, isSold, escapeAttr, vibrate, imgPh, registryUrl as certUrl, labelTierName, popAge } from '../utils.js'
+import { photo, shownPhoto, tcdbSearch, getCleanImg, isOwned, isSold, escapeAttr, vibrate, imgPh, registryUrl as certUrl, labelTierName, popAge } from '../utils.js'
 import { markCardSold, unmarkCardSold } from './sold-prompt.js'
 import { promptPrice } from './price-prompt.js'
 import { promptNotes } from './notes-prompt.js'
@@ -105,7 +105,8 @@ export function buildCardDetailHTML(card, ctx) {
   const isNumbered  = card.Numbered === true || card.Numbered === 'true'
   const ebayQ       = encodeURIComponent([card.Year, card.Set, playerName, card.Number ? `#${card.Number}` : '', parallel].filter(Boolean).join(' ').trim())
   const ebayUrl     = `https://www.ebay.com/sch/i.html?_nkw=${ebayQ}&LH_Sold=1&LH_Complete=1`
-  const tcdbUrl     = url  // Card Information field IS the TCDB link
+  // Card Information field IS the TCDB link; without one, a search for it
+  const tcdbUrl     = url || tcdbSearch(card, playerName)
 
   const stats = [
     ['Year',         card.Year,                          ICON_CALENDAR],
@@ -366,7 +367,7 @@ export function buildCardDetailHTML(card, ctx) {
         </div>
         <div class="cd2-card-action-row">
           <a href="${ebayUrl}" target="_blank" rel="noopener" class="cd2-card-action cd2-btn-ebay">eBay Sold ${ICON_ARROW}</a>
-          ${tcdbUrl ? `<a href="${tcdbUrl}" target="_blank" rel="noopener" class="cd2-card-action cd2-btn-tcdb">TCDB ${ICON_ARROW}</a>` : ''}
+          ${tcdbUrl ? `<a href="${tcdbUrl}" target="_blank" rel="noopener" class="cd2-card-action cd2-btn-tcdb">${url ? 'TCDB' : 'Find on TCDB'} ${ICON_ARROW}</a>` : ''}
         </div>
       </div>
     </div>

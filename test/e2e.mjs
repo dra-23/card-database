@@ -540,6 +540,21 @@ async function everyday() {
   const two = (await shared(2))[1]
   check('share: just the words without a usable picture', two && !two.files && two.text.includes('Bowman'), two)
 
+  // TCDB: a search for the card, and pasting the link found
+  const tcdb = await page.evaluate(() => { const a = document.querySelector('#card-panel .cd2-btn-tcdb'); return [a.textContent.trim(), new URL(a.href).searchParams.get('q')] })
+  check('tcdb: a card without a link has a search', tcdb.join('|') === 'Find on TCDB|site:tcdb.com 1986 Bowman #1 Player Number 7', tcdb)
+  await page.tap('#card-panel [data-card-edit]'); await still(page)
+  await page.fill('#f_manufacturer', 'Topps'); await wait(page, 50)
+  const q = await page.evaluate(() => new URL(document.getElementById('f_tcdb_find').href).searchParams.get('q'))
+  check('tcdb: the form searches for what is filled in', q === 'site:tcdb.com 1986 Topps Bowman #1 Player Number 7', q)
+  const paste = async text => { await page.evaluate(t => { Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { readText: async () => t } }) }, text); await page.tap('#f_tcdb_paste'); await wait(page, 100); return page.inputValue('#f_url') }
+  check('tcdb: only a link is pasted', await paste('no link') === '' && /no link copied/.test(await page.textContent('#f_tcdb_note')))
+  const link = 'https://www.tcdb.com/ViewCard.cfm/sid/1/cid/2/1986-Bowman-1'
+  check('tcdb: the link is filled in, and the offer goes', await paste(link) === link && !await page.isVisible('#f_tcdb'))
+  await page.tap('#btnSaveCard'); await eventually(async () => (await look(page)).sheet, x => !x)
+  const saved = await page.evaluate(() => { const a = document.querySelector('#card-panel .cd2-btn-tcdb'); return [a.textContent.trim(), a.href] })
+  check('tcdb: the card links to it', saved.join() === 'TCDB,' + link, saved)
+
   // Recently added
   await goTo(page, '#/collection')
   await page.evaluate(() => window._openCardForm(null, 'collection')); await still(page)

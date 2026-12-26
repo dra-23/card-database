@@ -1,7 +1,7 @@
 import { db, doc, setDoc, collection, deleteField } from '../firebase.js'
 import { savePhoto } from '../photos.js'
 import * as state from '../state.js'
-import { isOwned, isSold, photo, shownPhoto, getCleanImg, syncChoice } from '../utils.js'
+import { isOwned, isSold, photo, tcdbSearch, shownPhoto, getCleanImg, syncChoice } from '../utils.js'
 import { openSheet, closeAllForms } from '../gestures.js'
 import { go, route } from '../router.js'
 import { identifyPhoto, cardPrefill, findPlayer, catalogPicture, cardCount, findCopies } from '../services/identify.js'
@@ -77,6 +77,7 @@ function _applyPrefill(p, { keepTyped = false } = {}) {
   if (p.team && !(keepTyped && _team())) _pickTeam(p.team)
   _showParallels(p.parallels || [])
   _checkCopies()
+  _offerTcdb()
 }
 
 function _pickTeam(team) {
@@ -124,6 +125,33 @@ function _showParallels(names) {
 
 // ── Already have it? ───────────────────────────────────────────────────────
 let _copy = null
+
+// ── TCDB link ──────────────────────────────────────────────────────────────
+const TCDB_HINT = "Copy the card page's address there, then tap Paste link."
+
+// Offered while there's no link and enough is filled in to search for it
+function _offerTcdb() {
+  const val = id => document.getElementById(id).value.trim()
+  const player = val('f_player') === NEW_PLAYER ? val('f_newplayer') : state.playerById(val('f_player'))?.Player || val('f_player')
+  const search = val('f_url') ? '' : tcdbSearch({ Year: val('f_year'), Set: val('f_set'), Number: val('f_number'), Manufacturer: val('f_manufacturer') }, player)
+  document.getElementById('f_tcdb').style.display = search ? '' : 'none'
+  if (search) document.getElementById('f_tcdb_find').href = search
+}
+
+async function _pasteLink() {
+  const form = _formNo, note = document.getElementById('f_tcdb_note'), field = document.getElementById('f_url')
+  let text
+  try { text = await navigator.clipboard.readText() } catch {
+    note.textContent = 'Paste it into Reference link above.'
+    field.focus()
+    return
+  }
+  if (form !== _formNo) return
+  const link = text.match(/https?:\/\/[^\s"<>]+/)?.[0]
+  if (link) field.value = link
+  note.textContent = link ? TCDB_HINT : "There's no link copied yet. " + TCDB_HINT
+  _offerTcdb()
+}
 
 function _checkCopies() {
   const val = id => document.getElementById(id).value
@@ -197,7 +225,8 @@ function _showError(fieldId, show) {
 // One-time wiring (main.js → wireFormButtons)
 export function initCardForm() {
   // Also after a tap: suggestions and version chips fill in a field themselves
-  for (const type of ['input', 'change', 'click']) document.getElementById('cardFormSheet').addEventListener(type, () => setTimeout(_checkCopies))
+  for (const type of ['input', 'change', 'click']) document.getElementById('cardFormSheet').addEventListener(type, () => setTimeout(() => { _checkCopies(); _offerTcdb() }))
+  document.getElementById('f_tcdb_paste').addEventListener('click', _pasteLink)
   document.getElementById('f_have_img').addEventListener('error', e => { e.target.style.display = 'none' })
   document.getElementById('f_have_view').addEventListener('click', _viewCopy)
   document.getElementById('f_grading')?.addEventListener('change', _syncGradeField)
@@ -520,6 +549,8 @@ export function openCardForm(cardId = null, formCtx = null, prefill = null) {
   }
   _copy = null
   _checkCopies()
+  document.getElementById('f_tcdb_note').textContent = TCDB_HINT
+  _offerTcdb()
   _onNotThis = prefill?.onNotThis || null
   document.getElementById('f_notthis').style.display = _onNotThis ? '' : 'none'
 

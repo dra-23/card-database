@@ -146,6 +146,7 @@ transition: box-shadow 0.25s cubic-bezier(0.2,0,0,1), transform 0.25s cubic-bezi
 - A player who isn't in the collection is created with the card ("New player…" in the Player list). Names are matched with `findPlayer()`, which ignores accents, case and punctuation.
 - Team lists the teams the player already has, plus "New team…" (typed in `f_newteam`, suggesting teams from every card) and "No team". Read it with `_team()`, not from the select.
 - "You already have this card": `findCopies()` in `services/identify.js` compares player, year, number and set as the form is filled in (new cards only). A set that only partly matches says "may", since it can be another version.
+- TCDB link (`Card Information`): there is no TCDB API, so "Find on TCDB" (`tcdbSearch()` in `utils.js`) opens a web search for the card, and "Paste link" fills in the copied address.
 - "Add & next" reads the form, closes it, saves in the background and starts the next card the same way. It opens the camera inside the tap: don't `await` anything before `next()` in `saveCard()`.
 
 ---
