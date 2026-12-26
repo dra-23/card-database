@@ -47,6 +47,8 @@ export function initCardPaneGestures() {
 
   pane.addEventListener('touchstart', e => {
     if (e.touches.length > 1 || !state.currentCardId) { s = null; settle(); return }
+    // The same-set strip scrolls sideways itself
+    if (e.target.closest('.set-strip')) { s = null; return }
     const t = e.touches[0]
     s = { x: t.clientX, y: t.clientY, dx: 0, dy: 0, top: panel.scrollTop, locked: null }
   }, { passive: true })
