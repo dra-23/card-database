@@ -557,8 +557,36 @@ async function everyday() {
   check('card: a known value shows the gain', /\$5\.00 ▲ .*Paid \$1\.00 \+\$4\.00 .*Updated/.test(v.text), v)
   await setCard({ Sold: true, SoldPrice: '3', SoldDate: '2026-12-01' })
   v = await valueCard()
-  check('card: a sold card shows the sale', /^Sold for \$3\.00 ▲ .*Paid \$1\.00 \+\$2\.00$/.test(v.text.trim()) && await page.isVisible('#card-panel [data-sold-undo]'), v)
+  check('card: a sold card shows the sale', /^Sold for \$3\.00 ▲ .*Paid \$1\.00 \+\$2\.00 Edit sale Undo sale$/.test(v.text.trim()), v)
   await setCard({ Sold: false, SoldPrice: '', SoldDate: '', CardsightId: '', MarketValue: null, MarketValueAt: null })
+
+  // The rest of the pane: grading in the same columns, the same-set strip, the menu
+  await setCard({ 'Grading Company': 'BGS', Grade: '7.5', PSACert: '123', Manufacturer: 'Bowman', Notes: 'A <b>note' })
+  const pane = () => page.evaluate(() => {
+    const p = document.querySelector('#card-panel'), strip = p.querySelector('.set-strip')
+    return { facts: [...p.querySelectorAll('.cd2-facts > div')].map(d => d.innerText.replace(/\n/g, '=')).join(), links: [...p.querySelectorAll('.cd2-links > *')].map(a => a.textContent.trim()).join(), note: p.querySelector('.cd2-notes-text')?.textContent, strip: strip?.children.length, wide: p.scrollWidth > p.clientWidth }
+  })
+  let d = await pane()
+  check('card: grading reads like the details, without repeats', /Grade=BGS 7\.5,Cert #=123$/.test(d.facts) && !/Manufacturer/.test(d.facts) && /View cert,Get pop report$/.test(d.links), d)
+  check('card: the note shows as written', d.note === 'A <b>note' && !d.wide, d)
+  await setCard({ PSAPop: 1204, PSAPopHigher: 0 })
+  d = await pane()
+  check('card: population is shown once known', /Population=1,204,Graded higher=0$/.test(d.facts) && /View cert$/.test(d.links), d)
+  await page.tap('#card-panel [data-card-menu]'); await wait(page, 250)
+  const menu = await page.evaluate(() => { const r = document.getElementById('overflowMenuPopup').getBoundingClientRect(); return { text: document.getElementById('overflowMenuPopup').innerText, fits: r.top >= 0 && r.bottom <= innerHeight && r.right <= innerWidth } })
+  check('card: the menu has the sale and the match', /Mark as Sold/.test(menu.text) && /Match on Cardsight/.test(menu.text) && menu.fits, menu)
+  await page.tap('#omCardsight'); await still(page)
+  check('card: the menu opens the match sheet', (await look(page)).sheet === 'cardsightLinkSheet')
+  await page.goBack(); await still(page)
+  await page.locator('#card-panel .set-strip').scrollIntoViewIfNeeded(); await still(page)
+  const was = (await look(page)).hash, box = await page.locator('#card-panel .set-strip').boundingBox()
+  await swipe(page, 300, box.y + 60, 60, box.y + 60)
+  check('card: swiping the strip keeps the card', (await look(page)).hash === was && !await page.evaluate(() => document.getElementById('card-panel').style.transform))
+  await page.evaluate(() => { document.querySelector('.set-strip').scrollLeft = 0 })
+  await page.tap('#card-panel .set-strip-card'); await still(page)
+  check('card: the strip opens another card', (await look(page)).hash !== was)
+  await goTo(page, '#/collection/c1'); await still(page)
+  await setCard({ 'Grading Company': 'Raw', Grade: '', PSACert: '', Manufacturer: '', Notes: '', PSAPop: null, PSAPopHigher: null })
 
   // TCDB: a search for the card, and pasting the link found
   const tcdb = await page.evaluate(() => { const a = document.querySelector('#card-panel .cd2-btn-tcdb'); return [a.textContent.trim(), new URL(a.href).searchParams.get('q')] })

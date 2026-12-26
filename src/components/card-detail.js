@@ -9,7 +9,6 @@ import { shrink } from '../photos.js'
 import { photoFile } from '../services/clean-photo.js'
 import { openCardForm } from './card-form.js'
 import { priceCard, savedMarketValue, findCardsightMatch, needsAutoPrice, lastChecked, isBudgetError } from '../services/market-value.js'
-import { openCardsightLink } from './cardsight-link.js'
 
 // ── Icons (inline, currentColor so they theme for free) ───────────────────
 const ICON_KEBAB    = `<svg width="17" height="17" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="5" r="1.8" fill="currentColor"></circle><circle cx="12" cy="12" r="1.8" fill="currentColor"></circle><circle cx="12" cy="19" r="1.8" fill="currentColor"></circle></svg>`
@@ -20,8 +19,6 @@ const ICON_SHARE     = `<svg width="16" height="16" viewBox="0 0 24 24" fill="no
 const ICON_PENCIL    = `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"></path><path d="M16.5 3.5a2.1 2.1 0 013 3L7 19l-4 1 1-4z"></path></svg>`
 const ICON_ARROW     = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 17L17 7"></path><path d="M8 7h9v9"></path></svg>`
 const ICON_REFRESH   = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 10-2.3 5.7"></path><path d="M20 5v6h-6"></path></svg>`
-const ICON_LINK      = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 007.5.5l3-3a5 5 0 00-7-7l-1.7 1.7"></path><path d="M14 11a5 5 0 00-7.5-.5l-3 3a5 5 0 007 7l1.7-1.7"></path></svg>`
-const ICON_LAYERS    = `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M12 3l9 5-9 5-9-5z"></path><path d="M3 13l9 5 9-5"></path></svg>`
 const ICON_CHEVRON   = `<svg class="cd2-mv-chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"></path></svg>`
 const ICON_TAG       = `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20.6 12.6L12.4 20.8a2 2 0 01-2.8 0L3 14.2V4h10.2l7.4 7.4a2 2 0 010 2.8z"></path><circle cx="7.5" cy="7.5" r="1.2" fill="currentColor" stroke="none"></circle></svg>`
 
@@ -107,23 +104,30 @@ export function buildCardDetailHTML(card, ctx) {
     ['Year',         card.Year],
     ['Set',          card.Set],
     ['Card Number',  card.Number ? `#${card.Number}` : null],
-    ['Manufacturer', card.Manufacturer],
+    // Left out when the set already says it (Fleer / Fleer)
+    ['Manufacturer', !(card.Set || '').toLowerCase().includes((card.Manufacturer || '').toLowerCase()) && card.Manufacturer],
     ['Sport',        card.Sport],
     ['Team',         card.Team],
     ['Parallel',     parallel],
     ['Serial',       serial],
-  ].filter(([, val]) => val)
+  ]
+  const facts = rows => `<dl class="cd2-facts">${rows.filter(([, val]) => val).map(([lbl, val]) => `<div><dt>${lbl}</dt><dd>${val}</dd></div>`).join('')}</dl>`
 
   const isGraded    = co && co !== 'Raw'
   const hasPSA      = isGraded && !!card.PSACert
   const hasPSAImages = !!(card.PSAImage || card.PSAImageBack)
   const registryUrl = hasPSA ? certUrl(co, card.PSACert) : ''
-  // From a slab scan: Beckett label tier, autograph grade, qualifier
-  const slabRows = [
-    labelTierName(card.LabelTier) && ['Label', escapeAttr(labelTierName(card.LabelTier))],
-    card.AutoGrade && ['Auto Grade', escapeAttr(card.AutoGrade)],
-    card.GradeQualifier && ['Qualifier', escapeAttr(card.GradeQualifier)],
-  ].filter(Boolean).map(([l, v]) => `<div class="cd2-row"><span class="cd2-row-lbl">${l}</span><span class="cd2-row-val">${v}</span></div>`).join('')
+  const count = n => n == null ? '' : Number(n).toLocaleString()
+  const gradeFacts = [
+    ['Grade',         escapeAttr(`${co} ${card.PSAGrade || gr}`)],
+    ['Cert #',        escapeAttr(String(card.PSACert || ''))],
+    ['Population',    count(card.PSAPop) && count(card.PSAPop) + (card.PSAPopAt ? `<span class="cd2-fact-age">Updated ${popAge(card.PSAPopAt)}</span>` : '')],
+    ['Graded higher', card.PSAPop != null && count(card.PSAPopHigher)],
+    // From a slab scan: Beckett label tier, autograph grade, qualifier
+    ['Label',         escapeAttr(labelTierName(card.LabelTier))],
+    ['Auto Grade',    escapeAttr(card.AutoGrade)],
+    ['Qualifier',     escapeAttr(card.GradeQualifier)],
+  ]
   // Subgrades as four small boxes
   const sg = card.Subgrades
   const subgradeGrid = sg ? `
@@ -131,40 +135,20 @@ export function buildCardDetailHTML(card, ctx) {
             ${[['Centering', sg.centering], ['Corners', sg.corners], ['Edges', sg.edges], ['Surface', sg.surface]].map(([l, v]) =>
               `<div class="cd2-subgrade"><span class="cd2-subgrade-val">${escapeAttr(v || '—')}</span><span class="cd2-subgrade-lbl">${l}</span></div>`).join('')}
           </div>` : ''
-  // Pop as one line: "41 at 9.5 · 6 higher" with its age underneath
-  const gradeNum = String(card.Grade || '').match(/\d+(\.\d+)?/)?.[0]
-  const popLine = card.PSAPop != null ? `
-          <div class="cd2-row cd2-pop-row">
-            <span class="cd2-row-lbl">Population</span>
-            <span class="cd2-pop">
-              <span class="cd2-pop-main"><b>${Number(card.PSAPop).toLocaleString()}</b>${gradeNum ? ` at ${escapeAttr(gradeNum)}` : ''}${card.PSAPopHigher != null ? ` · <b>${Number(card.PSAPopHigher).toLocaleString()}</b> higher` : ''}</span>
-              ${card.PSAPopAt ? `<span class="cd2-row-age">Updated ${popAge(card.PSAPopAt)}</span>` : ''}
-            </span>
-          </div>` : `
-          <button type="button" class="cd2-mv-action" data-psa-edit="${escapeAttr(card.id)}">${ICON_LAYERS}<span>Get pop report</span>${ICON_CHEVRON}</button>`
+  const gradeLinks = [
+    registryUrl && `<a href="${registryUrl}" target="_blank" rel="noopener" class="cd2-card-action cd2-btn-registry" data-co="${co}">View cert ${ICON_ARROW}</a>`,
+    (!hasPSA || card.PSAPop == null) && `<button type="button" class="cd2-card-action cd2-btn-soft" data-psa-edit="${escapeAttr(card.id)}">${hasPSA ? 'Get pop report' : 'Add cert or scan the slab'}</button>`,
+  ].filter(Boolean).join('')
 
   const psaSection = isGraded ? `
     <div class="cd2-section">
       <div class="cd2-section-label-row">
-        <span class="cd2-section-label">Grading · ${co}</span>
+        <span class="cd2-section-label">Grading</span>
         <button class="cd2-edit-icon-btn" data-psa-edit="${escapeAttr(card.id)}" aria-label="Edit grading info">${ICON_PENCIL}</button>
       </div>
-      <div class="cd2-card cd2-grade-card" data-co="${co}">
-        ${hasPSA ? `
-        <div class="cd2-card-rows">
-          <div class="cd2-row"><span class="cd2-row-lbl">Cert #</span><span class="cd2-row-val">${escapeAttr(card.PSACert)}</span></div>
-          ${card.PSAGrade ? `<div class="cd2-row"><span class="cd2-row-lbl">Grade</span><span class="cd2-grade-pill" data-co="${co}">${card.PSAGrade}</span></div>` : ''}
-          ${card.PSAPop != null ? popLine : ''}
-          ${slabRows}
-        </div>
-        ${subgradeGrid}
-        ${card.PSAPop == null ? `<div class="cd2-mv-actions-list">${popLine}</div>` : ''}
-        ${registryUrl ? `<a href="${registryUrl}" target="_blank" rel="noopener" class="cd2-card-action cd2-btn-registry" data-co="${co}">View cert on ${co} ${ICON_ARROW}</a>` : ''}` : `
-        ${subgradeGrid}
-        <div class="cd2-mv-actions-list cd2-mv-actions-solo">
-          <button type="button" class="cd2-mv-action" data-psa-edit="${escapeAttr(card.id)}">${ICON_PENCIL}<span>Add cert &amp; pop</span><span class="cd2-mv-action-hint">or scan the slab</span>${ICON_CHEVRON}</button>
-        </div>`}
-      </div>
+      ${facts(gradeFacts)}
+      ${subgradeGrid}
+      ${gradeLinks ? `<div class="cd2-links">${gradeLinks}</div>` : ''}
     </div>` : ''
 
   const sameSetCards = (card.Year && card.Set)
@@ -174,31 +158,18 @@ export function buildCardDetailHTML(card, ctx) {
     : []
 
   const setPreviewSection = sameSetCards.length > 0 ? `
-    <div class="set-preview-section">
-      <div class="set-preview-title">More from ${card.Year} ${card.Set}</div>
-      ${sameSetCards.map(c => {
-        const p = state.ALL_PLAYERS.find(pl => pl.id === c.Player)
-        const pName = p ? (p.Player || p.id) : (c.Player || '')
-        const co2 = c['Grading Company'] || '', gr2 = c.Grade || ''
-        const cRC  = c.RC   === true || c.RC   === 'true'
-        const cAut = c.Auto === true || c.Auto === 'true'
-        const cMem = c.Mem  === true || c.Mem  === 'true' || c.Patch === true || c.Patch === 'true'
-        const cNum = c.Numbered === true || c.Numbered === 'true'
-        const cb1 = (co2 && co2 !== 'Raw') ? `<span class="badge-grade" data-co="${co2}">${co2} ${gr2}</span>` : ''
-        const cb2 = cRC  ? `<span class="badge-rc">RC</span>`         : ''
-        const cb3 = cAut ? `<span class="badge-auto">AUTO</span>`     : ''
-        const cb4 = cMem ? `<span class="badge-mem">MEM</span>`       : ''
-        const cb5 = cNum ? `<span class="badge-numbered">#'d</span>`  : ''
-        const cBadges = cb1 + cb2 + cb3 + cb4 + cb5
-        return `<div class="card-item ${isOwned(c) ? '' : 'not-owned'} set-preview-row" data-set-card-id="${escapeAttr(c.id)}">
-          <img class="card-thumb" src="${photo(c['App Image'])}" alt="" loading="lazy" ${imgPh(c)}>
-          <div class="card-info">
-            <div class="card-info-row1">${c.Set || ''} #${c.Number || 'N/A'}</div>
-            <div class="card-info-row2">${pName}</div>
-            ${cBadges ? `<div class="card-badge-tray">${cBadges}</div>` : ''}
-          </div>
-        </div>`
-      }).join('')}
+    <div class="cd2-section">
+      <span class="cd2-section-label">More from ${card.Year} ${card.Set}</span>
+      <div class="set-strip">
+        ${sameSetCards.map(c => {
+          const co2 = c['Grading Company']
+          return `<button type="button" class="set-strip-card ${isOwned(c) || isSold(c) ? '' : 'unsleevd'}" data-set-card-id="${escapeAttr(c.id)}">
+            <img class="card-thumb" src="${photo(c['App Image'])}" alt="" loading="lazy" ${imgPh(c)}>
+            <span class="set-strip-num">#${escapeAttr(String(c.Number || 'N/A'))}${co2 && co2 !== 'Raw' ? ` · ${escapeAttr(`${co2} ${c.Grade || ''}`)}` : ''}</span>
+            <span class="set-strip-name">${escapeAttr(state.playerName(c))}</span>
+          </button>`
+        }).join('')}
+      </div>
     </div>` : ''
 
   const fav         = isFavorite(card)
@@ -247,6 +218,10 @@ export function buildCardDetailHTML(card, ctx) {
           ${profit != null ? `<span class="cd2-mv-change ${profit >= 0 ? 'market-gain' : 'market-loss'}">${profit >= 0 ? '+' : '−'}${fmtMoney(profit)}</span>` : ''}
         </div>
       </div>
+      <div class="cd2-mv-actions-list cd2-sale-actions">
+        <button type="button" class="cd2-mv-action" data-sold-edit>${ICON_PENCIL}<span>Edit sale</span></button>
+        <button type="button" class="cd2-mv-action" data-sold-undo>${ICON_REFRESH}<span>Undo sale</span></button>
+      </div>
     </div>` : `
     <div class="cd2-card cd2-mv-card">
       <div class="cd2-mv-hero">
@@ -266,34 +241,15 @@ export function buildCardDetailHTML(card, ctx) {
       </div>`}
     </div>`
 
-  // Things done once in a while
-  const moreRows = [
-    sold && `<button type="button" class="cd2-mv-action" data-sold-edit>${ICON_PENCIL}<span>Edit sale</span>${ICON_CHEVRON}</button>`,
-    sold && `<button type="button" class="cd2-mv-action" data-sold-undo>${ICON_REFRESH}<span>Undo sale</span><span class="cd2-mv-action-hint">back to sleevd</span>${ICON_CHEVRON}</button>`,
-    owned && `<button type="button" class="cd2-mv-action" data-sold-mark>${ICON_TAG}<span>Mark as sold</span>${ICON_CHEVRON}</button>`,
-    `<button type="button" class="cd2-mv-action" data-mv-link>${ICON_LINK}<span>${linked ? 'Cardsight match' : 'Match on Cardsight manually'}</span>${linked ? '<span class="cd2-mv-action-hint">Change</span>' : ''}${ICON_CHEVRON}</button>`,
-  ].filter(Boolean).join('')
-  const moreSection = `
-    <div class="cd2-section">
-      <span class="cd2-section-label">${sold ? 'Sale &amp; value' : 'Value'}</span>
-      <div class="cd2-card"><div class="cd2-mv-actions-list cd2-mv-actions-solo">${moreRows}</div></div>
-    </div>`
-
   const notesSection = notes ? `
     <div class="cd2-section">
-      <span class="cd2-section-label">Notes</span>
-      <button type="button" class="cd2-notes-btn cd2-notes-filled" data-notes-btn="${escapeAttr(card.id)}">
-        <span class="cd2-notes-text">${notes}</span>
-        ${ICON_PENCIL}
-      </button>
+      <div class="cd2-section-label-row">
+        <span class="cd2-section-label">Notes</span>
+        <button type="button" class="cd2-edit-icon-btn" data-notes-btn="${escapeAttr(card.id)}" aria-label="Edit note">${ICON_PENCIL}</button>
+      </div>
+      <p class="cd2-notes-text">${escapeAttr(notes)}</p>
     </div>` : `
-    <div class="cd2-section">
-      <span class="cd2-section-label">Notes</span>
-      <button type="button" class="cd2-notes-btn cd2-notes-empty" data-notes-btn="${escapeAttr(card.id)}">
-        <span class="cd2-notes-ph">Add a note</span>
-        ${ICON_PENCIL}
-      </button>
-    </div>`
+    <button type="button" class="cd2-notes-add" data-notes-btn="${escapeAttr(card.id)}">${ICON_PENCIL}Add a note</button>`
 
   const miniThumb = hasPSAImages ? photo(card.PSAImage || card.PSAImageBack) : photo(card['App Image'])
   return `
@@ -338,9 +294,7 @@ export function buildCardDetailHTML(card, ctx) {
         <span class="cd2-section-label">Card Details</span>
         <button class="cd2-edit-icon-btn" data-card-edit="${escapeAttr(card.id)}" aria-label="Edit card details">${ICON_PENCIL}</button>
       </div>
-      <dl class="cd2-facts">
-        ${stats.map(([lbl, val]) => `<div><dt>${lbl}</dt><dd>${val}</dd></div>`).join('')}
-      </dl>
+      ${facts(stats)}
       <div class="cd2-links">
         <a href="${ebayUrl}" target="_blank" rel="noopener" class="cd2-card-action cd2-btn-ebay">eBay Sold ${ICON_ARROW}</a>
         ${tcdbUrl ? `<a href="${tcdbUrl}" target="_blank" rel="noopener" class="cd2-card-action cd2-btn-tcdb">${url ? 'TCDB' : 'Find on TCDB'} ${ICON_ARROW}</a>` : ''}
@@ -349,7 +303,6 @@ export function buildCardDetailHTML(card, ctx) {
 
     ${psaSection}
     ${notesSection}
-    ${moreSection}
 
     ${setPreviewSection}
   `
@@ -515,7 +468,9 @@ export function renderCardPanelInto(panelEl, cardId, ctx, { keepScroll = false }
   // Depending on layout either the panel or the pane around it scrolls
   const scrollers = [panelEl, panelEl.parentElement].filter(Boolean)
   const saved = keepScroll ? scrollers.map(el => el.scrollTop) : null
+  const stripAt = keepScroll && panelEl.querySelector('.set-strip')?.scrollLeft
   panelEl.innerHTML = buildCardDetailHTML(card, ctx)
+  if (stripAt) panelEl.querySelector('.set-strip')?.scrollTo(stripAt, 0)
   if (saved) {
     const restore = () => scrollers.forEach((el, i) => { el.scrollTop = saved[i] })
     restore()
@@ -544,8 +499,7 @@ export function renderCardPanelInto(panelEl, cardId, ctx, { keepScroll = false }
     await setDoc(doc(db, 'Cards', cardId), updates, { merge: true })
   })
 
-  // Sold: mark / edit / undo
-  panelEl.querySelector('[data-sold-mark]')?.addEventListener('click', () => markCardSold(cardId))
+  // Sold: edit / undo (Mark as Sold is in the Manage menu)
   panelEl.querySelector('[data-sold-edit]')?.addEventListener('click', () => markCardSold(cardId))
   panelEl.querySelector('[data-sold-undo]')?.addEventListener('click', () => unmarkCardSold(cardId))
 
@@ -595,9 +549,6 @@ export function renderCardPanelInto(panelEl, cardId, ctx, { keepScroll = false }
   // Market value: check (no CardsightId yet) / refresh (already synced)
   panelEl.querySelector('[data-mv-check]')?.addEventListener('click', () => {
     findAndLoadMarketValue(cardId, panelEl)
-  })
-  panelEl.querySelector('[data-mv-link]')?.addEventListener('click', () => {
-    openCardsightLink(cardId)
   })
   panelEl.querySelector('[data-mv-refresh]')?.addEventListener('click', () => {
     _loadMarketValue(panelEl, card, { force: true })

@@ -8,6 +8,7 @@ import { openCardForm } from './card-form.js'
 import { markCardSold, unmarkCardSold } from './sold-prompt.js'
 import { isSold, getCleanImg, shownPhoto } from '../utils.js'
 import { showUndo } from './undo-bar.js'
+import { openCardsightLink } from './cardsight-link.js'
 
 let _activeCardId = null
 
@@ -31,6 +32,10 @@ export function createOverflowMenu() {
     <button class="overflow-menu-item" id="omSold">
       <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><path d="M21.41 11.58l-9-9C12.05 2.22 11.55 2 11 2H4c-1.1 0-2 .9-2 2v7c0 .55.22 1.05.59 1.42l9 9c.36.36.86.58 1.41.58s1.05-.22 1.41-.59l7-7c.37-.36.59-.86.59-1.41s-.23-1.06-.59-1.42zM5.5 7C4.67 7 4 6.33 4 5.5S4.67 4 5.5 4 7 4.67 7 5.5 6.33 7 5.5 7z"/></svg>
       <span id="omSoldLabel">Mark as Sold</span>
+    </button>
+    <button class="overflow-menu-item" id="omCardsight">
+      <span class="material-symbols-outlined" style="font-size:20px">link</span>
+      <span id="omCardsightLabel">Cardsight match</span>
     </button>
     <div style="height:1px; background:var(--md-outline); opacity:0.12; margin:4px 0;"></div>
     <button class="overflow-menu-item destructive" id="omDelete">
@@ -67,6 +72,10 @@ export function createOverflowMenu() {
     const card = state.ALL_CARDS.find(c => c.id === id)
     if (card && isSold(card)) unmarkCardSold(id)
     else markCardSold(id)
+  })
+
+  document.getElementById('omCardsight').addEventListener('click', () => {
+    closeMenu(); openCardsightLink(_activeCardId)
   })
 
   document.getElementById('omDelete').addEventListener('click', () => {
@@ -151,12 +160,13 @@ export function openRowMenu(cardId, anchorBtn, clientX, clientY) {
   _activeCardId = cardId
 
   const popup = document.getElementById('overflowMenuPopup')
-  const popupW = 220
-  const popupH = 248 // Edit, Change Image, Clean up, Sold, divider, Delete
+  const popupW = popup.offsetWidth
   const card = state.ALL_CARDS.find(c => c.id === cardId)
   document.getElementById('omCleanPhoto').style.display = shownPhoto(card) ? '' : 'none'
   const soldLabel = document.getElementById('omSoldLabel')
   if (soldLabel) soldLabel.textContent = card && isSold(card) ? 'Undo Sold' : 'Mark as Sold'
+  document.getElementById('omCardsightLabel').textContent = card?.CardsightId ? 'Change Cardsight match' : 'Match on Cardsight'
+  const popupH = popup.offsetHeight
   let left, top
 
   if (clientX !== undefined && clientX !== null) {
@@ -173,6 +183,6 @@ export function openRowMenu(cardId, anchorBtn, clientX, clientY) {
   }
 
   popup.style.left = left + 'px'
-  popup.style.top  = top  + 'px'
+  popup.style.top  = Math.max(8, top) + 'px'
   popup.classList.add('open')
 }

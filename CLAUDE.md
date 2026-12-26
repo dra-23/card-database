@@ -194,10 +194,10 @@ Long-press on any card row calls `window._openBadgePicker(cardId)`. Sheet (`#bad
 `shortcuts` in `public/manifest.json` open `/?go=scan` or `/?go=search`, handled at the end of `startApp()`. Scan opens the add sheet: a browser only opens the camera from a tap.
 
 ### Card detail layout
-Top to bottom: picture with a shadow in its own colors (`.cd2-hero-shadow`, a blurred copy kept tight behind it), name, value card (estimated value or the sale, beside the price paid), action row, details in two columns, grading, notes, then the once-in-a-while value/sale actions.
+Top to bottom: picture with a shadow in its own colors (`.cd2-hero-shadow`, a blurred copy kept tight behind it), name, value card (estimated value, or the sale with Edit / Undo, beside the price paid), action row, then details, grading and notes as plain text in two columns (`facts()`), and the same-set strip. Only the value card is boxed. Mark as Sold and the Cardsight match are in the Manage menu (`overflow-menu.js`).
 
 ### Same-set preview in card detail
-Bottom of card detail shows other cards from same Year + Set + Sport. Tapping uses `handleCardTap(id, ctx)`.
+Bottom of card detail shows other cards from same Year + Set + Sport. The strip (`.set-strip`) scrolls sideways, so the card swipe in `gestures.js` ignores touches that start on it. Tapping uses `handleCardTap(id, ctx)`.
 
 ### Dark mode toggle (nav rail)
 `#railThemeToggle` button in `#nav-rail`. Toggles `'dark'` ↔ `'light'` (not system, so it always visually changes). `_syncRailThemeBtn()` syncs icon and active state. Kept in sync with Settings page theme picker.
