@@ -4,7 +4,7 @@ import { auth, signInWithGoogle, signOutUser, onAuthStateChanged } from './fireb
 import { renderShell } from './shell.js'
 import * as state from './state.js'
 import { initRouter, route, go, closeLayer, closeTopOverlay, registerOverlay } from './router.js'
-import { paintRoute, initPageSwipe, switchPage } from './layout.js'
+import { paintRoute, initPageSwipe, initStatusBar, switchPage } from './layout.js'
 import { attachFormDismissGesture, initCardPaneGestures, initHideOnScroll, initFastScroll, initCardLongPress, closeAllForms } from './gestures.js'
 import { renderGallery, initGallery, showPlayer, paintPlayerHeader, renderDetail, initCardListDelegation } from './pages/players.js'
 import { renderCollectionView } from './pages/collection.js'
@@ -213,6 +213,7 @@ function startApp() {
   window._openPlayerEditMenu = openPlayerEditMenu
   window._openPSASheet       = openPSASheet
 
+  initStatusBar()
   initRouter(applyRoute)
 
   // Opened from a home screen shortcut (public/manifest.json)

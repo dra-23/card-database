@@ -1,6 +1,7 @@
 import * as state from './state.js'
 import { route, go, closeLayer } from './router.js'
 import { isWide } from './utils.js'
+import { setStatusBarOverPhoto } from './theme.js'
 
 export const PAGE_NAMES = ['players', 'collection', 'graded', 'stats']
 
@@ -21,6 +22,30 @@ export function paintRoute({ tab, player, card }) {
     btn.classList.toggle('active', on)
     on ? btn.setAttribute('aria-current', 'page') : btn.removeAttribute('aria-current')
   })
+  _paintBar()
+}
+
+// ── Status bar ─────────────────────────────────────────────────────────────
+// While a player's banner is behind the phone's status bar, `data-banner-top`
+// on <body> takes the bar's color away and its icons turn white. The color is
+// back before the player's name would slide under the clock.
+let _paintBar = () => {}
+export function initStatusBar() {
+  const list = document.getElementById('detailScrollBody')
+  const name = document.getElementById('playerName')
+  const fill = document.getElementById('status-bar-fill')
+  const settings = document.getElementById('settings-page')
+  const phone = matchMedia('(max-width: 839px)')
+  _paintBar = () => {
+    const bar = fill.offsetHeight
+    const on = bar > 0 && phone.matches && document.body.hasAttribute('data-player') &&
+      !settings.classList.contains('open') && name.getBoundingClientRect().top > bar
+    document.body.toggleAttribute('data-banner-top', on)
+    setStatusBarOverPhoto(on)
+  }
+  list.addEventListener('scroll', _paintBar, { passive: true })
+  addEventListener('resize', _paintBar)
+  new MutationObserver(_paintBar).observe(settings, { attributes: true, attributeFilter: ['class'] })
 }
 
 export function switchPage(page) { go({ tab: page }) }

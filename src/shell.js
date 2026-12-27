@@ -73,7 +73,7 @@ function authScreenHTML() {
 
 function appShellHTML() {
   return `
-<div id="status-bar-fill" style="position:fixed;top:0;left:0;right:0;height:env(safe-area-inset-top);background:var(--md-surface-1);z-index:9999;pointer-events:none;"></div>
+<div id="status-bar-fill"></div>
 
 <div id="app-shell">
 
