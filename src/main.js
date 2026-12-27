@@ -296,7 +296,7 @@ function updateOwnedCount() {
 // ── Wire nav buttons ───────────────────────────────────────────────────────
 function wireNavButtons() {
   document.querySelectorAll('button[data-page]').forEach(btn => {
-    btn.addEventListener('click', () => switchPage(btn.dataset.page))
+    btn.addEventListener('click', () => switchPage(btn.dataset.page, { link: false }))
   })
 
   // Wide FABs
