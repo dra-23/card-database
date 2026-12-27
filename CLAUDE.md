@@ -69,7 +69,7 @@ src/
     players.js         — player tile grid, openDetail, renderDetail
     collection.js      — card list with AND-token search, sort chips
     graded.js          — graded tile grid grouped by player
-    stats.js           — profile/stats page
+    stats.js           — profile/stats page (the card back)
 
   components/
     card-detail.js     — renderCardPanelInto(), showCard(), handleCardTap(), same-set preview
@@ -195,6 +195,11 @@ Long-press on any card row calls `window._openBadgePicker(cardId)`. Sheet (`#bad
 
 ### Card detail layout
 Top to bottom: picture with a shadow in its own colors (`.cd2-hero-shadow`, a blurred copy kept tight behind it), name, value card (estimated value, or the sale with Edit / Undo, beside the price paid), action row, then details, grading and notes as plain text in two columns (`facts()`), and the same-set strip. Only the value card is boxed. Mark as Sold and the Cardsight match are in the Manage menu (`overflow-menu.js`).
+
+### Profile page
+Laid out like the back of a card, in the app's own colors. Every part is an `.st-panel` (square, ruled frame; the edge around it is a shadow). `cardBackHTML()` is the first one: number box, name bar, vitals, a line per decade (the best of each column is marked, and the columns add up to Totals), what you paid, and "Did you know?" (`findFacts()`, a different one on each visit).
+- One column on a phone in the order set in `style.css` (`#stMarket { order: 1 }` …), two `.st-col` columns when wide.
+- Any row with `data-st-pick="decade:1980"` (also year, set, sport, grade, company) opens Collection with just those cards: `showPick()` → `window._showCollectionFiltered([], { label, test })` → `state.collPick`, shown as a chip that is only there while it's on.
 
 ### Same-set preview in card detail
 Bottom of card detail shows other cards from same Year + Set + Sport. The strip (`.set-strip`) scrolls sideways, so the card swipe in `gestures.js` ignores touches that start on it. Tapping uses `handleCardTap(id, ctx)`.

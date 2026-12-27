@@ -35,8 +35,9 @@ const snapshot = (rows = [], before = []) => {
 const last = new Map()
 const send = (name, f) => { const before = last.get(f); last.set(f, data[name]); f(snapshot(data[name], before)) }
 const changed = name => listeners[name]?.forEach(f => send(name, f))
+window.__changed = changed // after a test has put other cards in __data
 
-export const auth = { currentUser: { uid: 'test', getIdToken: async () => params.has('api') ? 'token' : '' } }
+export const auth = { currentUser: { uid: 'test', displayName: 'Sam Tester', email: 'sam@example.com', photoURL: img(0), getIdToken: async () => params.has('api') ? 'token' : '' } }
 export const db = {}, storage = {}, googleProvider = {}
 export const collection = (_, name) => ({ name })
 export const doc = (at, name, id) => ({ name: name || at.name, id: id || 'new' + Math.random().toString(36).slice(2), isDoc: true })

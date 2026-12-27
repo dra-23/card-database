@@ -509,11 +509,17 @@ function wireFilterChips() {
     collMem:      flag(() => state.collFilterMem,        state.setCollFilterMem),
     collNumbered: flag(() => state.collFilterNumbered,   state.setCollFilterNumbered),
     collSold:     flag(() => state.collShowSoldOnly,     state.setCollShowSoldOnly),
+    collPick:     { get: () => !!state.collPick, toggle: () => state.setCollPick(null) }, // turned on below
   }, () => { updateOwnedCount(); renderCollectionView() })
 
-  // Profile page scorecards jump here with exactly the given filters applied
-  window._showCollectionFiltered = keys => {
-    coll.set(keys)
+  // Profile's numbers jump here with exactly the given filters applied, or
+  // with a pick: { label, test }
+  window._showCollectionFiltered = (keys, pick = null) => {
+    if (pick) document.getElementById('collPickLabel').textContent = pick.label
+    state.setCollPick(pick)
+    coll.set(pick ? [...keys, 'collPick'] : keys)
+    _clearSearch('collSearchInput', 'collSearchClear', state.setCollSearchQuery)
+    document.getElementById('collFilterChips').scrollLeft = 0
     updateOwnedCount()
     _stale.collection = true
     document.getElementById('collectionScrollBody').scrollTop = 0

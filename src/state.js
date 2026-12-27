@@ -32,6 +32,7 @@ export let collFilterRC          = false
 export let collFilterAuto        = false
 export let collFilterMem         = false
 export let collFilterNumbered    = false
+export let collPick              = null // { label, test }: a decade, sport… tapped on Profile
 export let collSortBy            = 'year'
 
 // Graded search
@@ -66,6 +67,7 @@ export function setCollFilterRC(v)         { collFilterRC = v }
 export function setCollFilterAuto(v)       { collFilterAuto = v }
 export function setCollFilterMem(v)        { collFilterMem = v }
 export function setCollFilterNumbered(v)   { collFilterNumbered = v }
+export function setCollPick(v)             { collPick = v }
 export function setCollSortBy(v)           { collSortBy = v }
 
 export function setGradedSearchQuery(v) { gradedSearchQuery = v }
