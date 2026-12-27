@@ -40,16 +40,17 @@ const filterChips = (id, keys, lead = '') => `
   </div>`
 
 // Collection sort — leads the chip row so it's visible without scrolling;
-// opens #collSortMenu (main.js → wireCollectionSort)
+// opens #collSortMenu (main.js → wireCollectionSort). The chip after it shows
+// only for what was tapped on Profile (a decade, a sport…); tap it to drop it
 const SORT_CHIP = `
     <button type="button" class="fchip fchip-sort" id="collSortBtn" aria-haspopup="menu" aria-expanded="false">
       <span class="material-symbols-outlined">swap_vert</span><span id="collSortLabel">Year</span><span class="material-symbols-outlined fchip-caret">arrow_drop_down</span>
     </button>
-    <span class="fchip-divider" aria-hidden="true"></span>`
+    <span class="fchip-divider" aria-hidden="true"></span>
+    <button type="button" class="fchip fchip-pick" data-chip="collPick" style="--chip:var(--md-accent)"><span class="material-symbols-outlined fchip-check">check</span><span id="collPickLabel"></span></button>`
 
 const SKEL_STATS = `<div class="stats-content" aria-hidden="true">
-  <div class="skel skel-hero"></div>
-  <div class="st-tiles">${times(4, () => '<div class="skel skel-box"></div>')}</div>
+  <div class="skel skel-panel"></div>
   <div class="skel skel-panel"></div>
 </div>`
 

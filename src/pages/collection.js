@@ -28,6 +28,8 @@ export function renderCollectionView({ keepPlace = false } = {}) {
   if (state.collFilterMem)      cards = cards.filter(c => c.Mem      === true || c.Mem      === 'true' || c.Patch === true || c.Patch === 'true')
   if (state.collFilterNumbered) cards = cards.filter(c => c.Numbered === true || c.Numbered === 'true')
 
+  if (state.collPick)           cards = cards.filter(state.collPick.test)
+
   if (state.collSearchQuery) {
     cards = cards.filter(c => matchesSearch(c, state.collSearchQuery, state.ALL_PLAYERS))
   }
@@ -111,7 +113,7 @@ export function renderCollectionView({ keepPlace = false } = {}) {
 
   if (groups.size === 0) {
     const hasFilters = state.collShowWishlistOnly || state.collShowSoldOnly || state.collShowGradedOnly || state.collShowFavoriteOnly ||
-      state.collFilterRC || state.collFilterAuto || state.collFilterMem || state.collFilterNumbered
+      state.collFilterRC || state.collFilterAuto || state.collFilterMem || state.collFilterNumbered || !!state.collPick
     const hasSearch = !!state.collSearchQuery
     list.empty(hasFilters || hasSearch
       ? emptyStateHTML({ icon: 'filter_alt_off', title: 'No cards match', body: `Nothing in your collection matches ${hasFilters && hasSearch ? 'these filters and search' : hasFilters ? 'these filters' : 'this search'}.`, action: { scope: 'collection', label: clearLabel(hasFilters, hasSearch) } })

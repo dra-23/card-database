@@ -487,6 +487,53 @@ async function adding() {
 }
 
 // ── Already have it, sharing, shortcuts, recently added ────────────────────
+// ── Profile: the numbers add up, and a tap shows the cards behind them ──────
+async function profile() {
+  const page = await open(390, 844, '#/profile')
+  await page.evaluate(() => {
+    const cards = window.__data.Cards
+    window.__data.Cards = cards.map((c, i) => ({
+      ...c, Sport: ['Baseball', 'Basketball', 'Curling'][i % 3], Year: i === 1 ? '' : c.Year,
+      ...(i % 10 === 1 ? { MarketValue: i * 3, CardsightId: 'x' + i } : {}), Favorite: i === 2,
+      ...(i === 3 ? { Sold: true, SoldPrice: '20', SoldDate: '2026-05-01' } : {}),
+    }))
+  })
+  await page.evaluate(() => window.__changed('Cards')); await wait(page, 1300)
+  const back = await page.evaluate(() => {
+    const num = e => +e.textContent.replace(/[^0-9.]/g, '') || 0
+    const rows = [...document.querySelectorAll('.st-lines tbody tr')].map(r => [...r.querySelectorAll('td')].map(num))
+    return {
+      sums: rows[0].map((_, i) => rows.reduce((s, r) => s + r[i], 0)).join(),
+      totals: [...document.querySelectorAll('.st-lines tfoot td')].map(num).join(),
+      names: [...document.querySelectorAll('.st-lines tbody th')].map(e => e.textContent).join(),
+      parts: [...document.querySelectorAll('.st-panel')].map(e => e.id).join(),
+    }
+  })
+  check('profile: the decades add up to the totals', back.sums === back.totals && back.totals.startsWith('239,'), back)
+  check('profile: cards without a year have their own line', back.names === '’80s,’90s,’00s,’10s,’20s,No year', back.names)
+  check('profile: every part is there', back.parts === 'stBack,stTimeline,stGrades,stMarket,stSales,stSport,stBadges,stPlayers', back.parts)
+
+  const shown = () => page.evaluate(() => [location.hash, document.getElementById('collectionOwnedCounter').textContent, [...document.querySelectorAll('#collFilterChips .on')].map(e => e.lastChild.textContent).join()].join(' '))
+  for (const [what, tap, count, chip] of [
+    ['a decade', '.st-lines tbody tr:nth-child(2)', '.st-lines tbody tr:nth-child(2) td', '1990s'],
+    ['a sport', '[data-st-pick="sport:Other"]', '[data-st-pick="sport:Other"] .st-sport-val', 'Other'],
+    ['a grade', '[data-st-pick="grade:10"]', '[data-st-pick="grade:10"] .st-grade-count', 'Grade 10'],
+    ['favorites', '[data-filter="collFavorite"]', '[data-filter="collFavorite"] b', 'Favorite'],
+  ]) {
+    const n = await page.textContent(count)
+    await page.locator(tap).click(); await still(page)
+    const s = await shown()
+    check(`profile: tapping ${what} shows those cards`, s === `#/collection ${n} ${chip}`, { s, n })
+    if (what === 'a decade') {
+      await page.tap('#collFilterChips [data-chip="collPick"]'); await wait(page)
+      const all = await shown()
+      check('profile: the chip lets go of them', all === '#/collection 299 ' && !await page.isVisible('[data-chip="collPick"]'), all)
+    }
+    await page.goBack(); await still(page)
+  }
+  return page
+}
+
 async function everyday() {
   const page = await open(390, 844, '#/players', { query: '?go=scan' })
   check('shortcut: Scan opens the add sheet, once', (await look(page)).sheet === 'cardSearchSheet' && !page.url().includes('go='), page.url())
@@ -619,7 +666,7 @@ async function everyday() {
   return page
 }
 
-const tests = [everyday, saving, fold, adding, longLists, newVersion, offline, interruptedUpload, ...SIZES.map(z => Object.defineProperty(layout(z), 'name', { value: 'size ' + z.join('x') }))]
+const tests = [everyday, profile, saving, fold, adding, longLists, newVersion, offline, interruptedUpload, ...SIZES.map(z => Object.defineProperty(layout(z), 'name', { value: 'size ' + z.join('x') }))]
 async function run(t) {
   try {
     const page = await t()
