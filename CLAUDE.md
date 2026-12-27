@@ -194,7 +194,7 @@ Long-press on any card row calls `window._openBadgePicker(cardId)`. Sheet (`#bad
 `shortcuts` in `public/manifest.json` open `/?go=scan` or `/?go=search`, handled at the end of `startApp()`. Scan opens the add sheet: a browser only opens the camera from a tap.
 
 ### Card detail layout
-Top to bottom: picture with a shadow in its own colors (`.cd2-hero-shadow`, a blurred copy kept tight behind it), name, value card (estimated value, or the sale with Edit / Undo, beside the price paid), action row, then details, grading and notes as plain text in two columns (`facts()`), and the same-set strip. Only the value card is boxed. Mark as Sold and the Cardsight match are in the Manage menu (`overflow-menu.js`).
+The picture with a shadow in its own colors (`.cd2-hero-shadow`, a blurred copy kept tight behind it), then the back of the card: one `.st-panel` (shared with the Profile page) with number box + name bar, badges, value (estimated value, or the sale with Edit / Undo, beside the price paid), action row, details in two ruled columns (`facts()`), links and notes. Grading and the same-set strip are panels of their own. Mark as Sold and the Cardsight match are in the Manage menu (`overflow-menu.js`).
 
 ### Profile page
 Laid out like the back of a card, in the app's own colors. Every part is an `.st-panel` (square, ruled frame; the edge around it is a shadow). `cardBackHTML()` is the first one: number box, name bar, vitals, a line per decade (the best of each column is marked, and the columns add up to Totals), what you paid, and "Did you know?" (`findFacts()`, a different one on each visit).

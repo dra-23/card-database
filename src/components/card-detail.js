@@ -100,10 +100,10 @@ export function buildCardDetailHTML(card, ctx) {
   // Card Information field IS the TCDB link; without one, a search for it
   const tcdbUrl     = url || tcdbSearch(card, playerName)
 
+  // The number is in the box at the top
   const stats = [
     ['Year',         card.Year],
     ['Set',          card.Set],
-    ['Card Number',  card.Number ? `#${card.Number}` : null],
     // Left out when the set already says it (Fleer / Fleer)
     ['Manufacturer', !(card.Set || '').toLowerCase().includes((card.Manufacturer || '').toLowerCase()) && card.Manufacturer],
     ['Sport',        card.Sport],
@@ -136,20 +136,20 @@ export function buildCardDetailHTML(card, ctx) {
               `<div class="cd2-subgrade"><span class="cd2-subgrade-val">${escapeAttr(v || '—')}</span><span class="cd2-subgrade-lbl">${l}</span></div>`).join('')}
           </div>` : ''
   const gradeLinks = [
-    registryUrl && `<a href="${registryUrl}" target="_blank" rel="noopener" class="cd2-card-action cd2-btn-registry" data-co="${co}">View cert ${ICON_ARROW}</a>`,
-    (!hasPSA || card.PSAPop == null) && `<button type="button" class="cd2-card-action cd2-btn-soft" data-psa-edit="${escapeAttr(card.id)}">${hasPSA ? 'Get pop report' : 'Add cert or scan the slab'}</button>`,
+    registryUrl && `<a href="${registryUrl}" target="_blank" rel="noopener" class="cd2-card-action">View cert ${ICON_ARROW}</a>`,
+    (!hasPSA || card.PSAPop == null) && `<button type="button" class="cd2-card-action" data-psa-edit="${escapeAttr(card.id)}">${hasPSA ? 'Get pop report' : 'Add cert or scan the slab'}</button>`,
   ].filter(Boolean).join('')
 
   const psaSection = isGraded ? `
-    <div class="cd2-section">
-      <div class="cd2-section-label-row">
-        <span class="cd2-section-label">Grading</span>
+    <section class="st-panel">
+      <div class="st-card-head">
+        <span class="stat-card-title">Grading</span>
         <button class="cd2-edit-icon-btn" data-psa-edit="${escapeAttr(card.id)}" aria-label="Edit grading info">${ICON_PENCIL}</button>
       </div>
       ${facts(gradeFacts)}
       ${subgradeGrid}
       ${gradeLinks ? `<div class="cd2-links">${gradeLinks}</div>` : ''}
-    </div>` : ''
+    </section>` : ''
 
   const sameSetCards = (card.Year && card.Set)
     ? state.ALL_CARDS
@@ -158,8 +158,8 @@ export function buildCardDetailHTML(card, ctx) {
     : []
 
   const setPreviewSection = sameSetCards.length > 0 ? `
-    <div class="cd2-section">
-      <span class="cd2-section-label">More from ${card.Year} ${card.Set}</span>
+    <section class="st-panel">
+      <div class="st-card-head"><span class="stat-card-title">More from ${card.Year} ${card.Set}</span></div>
       <div class="set-strip">
         ${sameSetCards.map(c => {
           const co2 = c['Grading Company']
@@ -170,7 +170,7 @@ export function buildCardDetailHTML(card, ctx) {
           </button>`
         }).join('')}
       </div>
-    </div>` : ''
+    </section>` : ''
 
   const fav         = isFavorite(card)
   const yearSetNum  = [card.Year, card.Set].filter(Boolean).join(' ') + (card.Number ? ` #${card.Number}` : '')
@@ -206,7 +206,7 @@ export function buildCardDetailHTML(card, ctx) {
             <span class="cd2-mv-cap">Paid</span>
             <span class="cd2-mv-paid">${paidNum > 0 ? fmtMoney(paidNum) : '—'}</span>`
   const valueCard = sold ? `
-    <div class="cd2-card cd2-mv-card">
+    <div class="cd2-mv-card">
       <div class="cd2-mv-hero">
         <div class="cd2-mv-main">
           <span class="cd2-mv-cap">Sold for</span>
@@ -223,7 +223,7 @@ export function buildCardDetailHTML(card, ctx) {
         <button type="button" class="cd2-mv-action" data-sold-undo>${ICON_REFRESH}<span>Undo sale</span></button>
       </div>
     </div>` : `
-    <div class="cd2-card cd2-mv-card">
+    <div class="cd2-mv-card">
       <div class="cd2-mv-hero">
         <div class="cd2-mv-main">
           <span class="cd2-mv-cap">Estimated value${linked ? `<button type="button" class="cd2-edit-icon-btn cd2-mv-refresh" data-mv-refresh aria-label="Refresh market value" title="Refresh value">${ICON_REFRESH}</button>` : ''}</span>
@@ -242,14 +242,11 @@ export function buildCardDetailHTML(card, ctx) {
     </div>`
 
   const notesSection = notes ? `
-    <div class="cd2-section">
-      <div class="cd2-section-label-row">
-        <span class="cd2-section-label">Notes</span>
-        <button type="button" class="cd2-edit-icon-btn" data-notes-btn="${escapeAttr(card.id)}" aria-label="Edit note">${ICON_PENCIL}</button>
-      </div>
-      <p class="cd2-notes-text">${escapeAttr(notes)}</p>
-    </div>` : `
-    <button type="button" class="cd2-notes-add" data-notes-btn="${escapeAttr(card.id)}">${ICON_PENCIL}Add a note</button>`
+      <div class="cd2-notes">
+        <div class="cd2-notes-head"><b>Notes</b><button type="button" class="cd2-edit-icon-btn" data-notes-btn="${escapeAttr(card.id)}" aria-label="Edit note">${ICON_PENCIL}</button></div>
+        <p class="cd2-notes-text">${escapeAttr(notes)}</p>
+      </div>` : `
+      <button type="button" class="cd2-notes cd2-notes-add" data-notes-btn="${escapeAttr(card.id)}">${ICON_PENCIL}Add a note</button>`
 
   const miniThumb = hasPSAImages ? photo(card.PSAImage || card.PSAImageBack) : photo(card['App Image'])
   return `
@@ -267,10 +264,15 @@ export function buildCardDetailHTML(card, ctx) {
       ${heroSection}
     </div>
 
-    <div class="cd2-title-block">
-      <h1 class="cd2-player-name">${playerName}</h1>
-      <p class="cd2-subtitle">${yearSetNum}</p>
-      ${sold ? `<div class="cd2-sold-banner">${ICON_TAG}<span>Sold${soldDateOk ? ` · ${soldDateStr}` : ''}</span></div>` : ''}
+    <section class="st-panel cd2-back">
+      <div class="st-back-head">
+        ${card.Number ? `<div class="st-back-no">No.<b${String(card.Number).length > 5 ? ' class="cd2-long-no"' : ''}>${escapeAttr(String(card.Number))}</b></div>` : ''}
+        <div class="st-back-who">
+          <h1 class="st-back-name cd2-player-name">${playerName}</h1>
+          <p class="cd2-subtitle">${[card.Year, card.Set].filter(Boolean).join(' ')}</p>
+          ${sold ? `<div class="cd2-sold-banner">${ICON_TAG}Sold${soldDateOk ? ` · ${soldDateStr}` : ''}</div>` : ''}
+        </div>
+      </div>
       ${(gradeStr || isRC || isAuto || isMem || isNumbered) ? `<div class="cd2-badge-row">
         ${gradeStr   ? `<span class="badge-grade" data-co="${co}">${gradeStr}</span>`   : ''}
         ${isRC       ? `<span class="badge-rc">RC</span>`               : ''}
@@ -278,7 +280,6 @@ export function buildCardDetailHTML(card, ctx) {
         ${isMem      ? `<span class="badge-mem">MEM</span>`             : ''}
         ${isNumbered ? `<span class="badge-numbered">#'d</span>`        : ''}
       </div>` : ''}
-    </div>
 
     ${valueCard}
 
@@ -289,20 +290,19 @@ export function buildCardDetailHTML(card, ctx) {
       <button type="button" class="cd2-qa-btn cd2-qa-more" data-card-menu="${escapeAttr(card.id)}" aria-label="Card options">${ICON_KEBAB}<span>Manage</span></button>
     </div>
 
-    <div class="cd2-section">
-      <div class="cd2-section-label-row">
-        <span class="cd2-section-label">Card Details</span>
+      <div class="st-card-head">
+        <span class="stat-card-title">Card details</span>
         <button class="cd2-edit-icon-btn" data-card-edit="${escapeAttr(card.id)}" aria-label="Edit card details">${ICON_PENCIL}</button>
       </div>
       ${facts(stats)}
       <div class="cd2-links">
-        <a href="${ebayUrl}" target="_blank" rel="noopener" class="cd2-card-action cd2-btn-ebay">eBay Sold ${ICON_ARROW}</a>
-        ${tcdbUrl ? `<a href="${tcdbUrl}" target="_blank" rel="noopener" class="cd2-card-action cd2-btn-tcdb">${url ? 'TCDB' : 'Find on TCDB'} ${ICON_ARROW}</a>` : ''}
+        <a href="${ebayUrl}" target="_blank" rel="noopener" class="cd2-card-action">eBay Sold ${ICON_ARROW}</a>
+        ${tcdbUrl ? `<a href="${tcdbUrl}" target="_blank" rel="noopener" class="cd2-card-action" data-tcdb>${url ? 'TCDB' : 'Find on TCDB'} ${ICON_ARROW}</a>` : ''}
       </div>
-    </div>
+      ${notesSection}
+    </section>
 
     ${psaSection}
-    ${notesSection}
 
     ${setPreviewSection}
   `
