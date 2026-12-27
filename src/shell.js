@@ -243,6 +243,9 @@ function appShellHTML() {
             </div>
             <!-- One row: search is a round button until it is tapped (style.css) -->
             <div class="page-head" id="detailBar">
+              <button id="barBackBtn" aria-label="Back to players">
+                <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="12" x2="5" y2="12"></line><polyline points="12 19 5 12 12 5"></polyline></svg>
+              </button>
               <div class="search-wrap">
                 <span class="material-symbols-outlined" aria-hidden="true">search</span>
                 <input type="text" id="cardSearchInput" class="search-input-expressive" placeholder="Search cards...">

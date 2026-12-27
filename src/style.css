@@ -447,8 +447,11 @@ a.cf2-chip { display: inline-flex; align-items: center; text-decoration: none; }
 /* Search and filters share a row. Search is a round button; tapped, it takes
    the row. With something typed it stays open beside the chips. */
 #detailBar { display: flex; align-items: center; height: var(--head-h); padding-left: 16px; }
+/* Back, for when the banner's own arrow has scrolled away (layout.js) */
+#barBackBtn { flex: none; display: grid; place-items: center; width: 0; height: 44px; padding: 0; border: none; border-radius: 50%; background: var(--md-surface-2); color: var(--md-on-surface); cursor: pointer; overflow: hidden; opacity: 0; visibility: hidden; transition: width 0.25s cubic-bezier(0.05, 0.7, 0.1, 1), margin 0.25s cubic-bezier(0.05, 0.7, 0.1, 1), opacity 0.2s, visibility 0.25s; }
+.show-back #barBackBtn { width: 44px; margin-right: 8px; opacity: 1; visibility: visible; }
 #detailBar .search-wrap { flex: 0 1 44px; min-width: 44px; transition: flex-basis 0.25s cubic-bezier(0.05, 0.7, 0.1, 1); }
-#detailBar .search-wrap .material-symbols-outlined:first-child { position: absolute; left: 11px; font-size: 22px; pointer-events: none; }
+#detailBar .search-wrap > .material-symbols-outlined { position: absolute; left: 11px; font-size: 22px; pointer-events: none; }
 #detailBar .search-input-expressive { height: 44px; padding-left: 42px; }
 #detailBar .filter-chips { flex: 1 1 0; min-width: 24px; height: 100%; padding: 0 16px 0 8px; }
 #detailBar .search-wrap:has(:placeholder-shown):not(:focus-within) input { padding: 0; cursor: pointer; }

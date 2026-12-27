@@ -25,14 +25,18 @@ export function paintRoute({ tab, player, card }) {
   _paintBar()
 }
 
-// ── Status bar ─────────────────────────────────────────────────────────────
+// ── Top of a player's page ─────────────────────────────────────────────────────────────
 // While a player's banner is behind the phone's status bar, `data-banner-top`
 // on <body> takes the bar's color away and its icons turn white. The color is
 // back before the player's name would slide under the clock.
+// `show-back` puts a back arrow in the search row while the banner's own is
+// scrolled away.
 let _paintBar = () => {}
 export function initStatusBar() {
   const list = document.getElementById('detailScrollBody')
   const name = document.getElementById('playerName')
+  const back = document.getElementById('playerBackBtn')
+  const row = document.getElementById('detailBar')
   const fill = document.getElementById('status-bar-fill')
   const settings = document.getElementById('settings-page')
   const phone = matchMedia('(max-width: 839px)')
@@ -42,6 +46,7 @@ export function initStatusBar() {
       !settings.classList.contains('open') && name.getBoundingClientRect().top > bar
     document.body.toggleAttribute('data-banner-top', on)
     setStatusBarOverPhoto(on)
+    row.classList.toggle('show-back', back.getBoundingClientRect().bottom <= Math.max(bar, list.getBoundingClientRect().top))
   }
   list.addEventListener('scroll', _paintBar, { passive: true })
   addEventListener('resize', _paintBar)

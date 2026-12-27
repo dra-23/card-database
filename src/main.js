@@ -305,11 +305,11 @@ function wireNavButtons() {
   document.getElementById('addCardDetailFab')?.addEventListener('click', () => openCardSearch('player'))
 
   // Back button in player detail
-  document.getElementById('playerBackBtn')?.addEventListener('click', () => {
+  ;['playerBackBtn', 'barBackBtn'].forEach(id => document.getElementById(id)?.addEventListener('click', () => {
     // With a card open beside the list this still means "leave this player"
     if (route.card) go({ tab: 'players' })
     else closeLayer()
-  })
+  }))
 }
 
 // ── Wire form buttons ──────────────────────────────────────────────────────

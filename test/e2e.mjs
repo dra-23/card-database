@@ -552,6 +552,11 @@ async function everyday() {
   check('player: the counts on the page and the tile', top0[0] === top0[1], top0)
   const spill = await page.evaluate(() => { const s = document.getElementById('playerStats'), b = [...s.querySelectorAll('b')], was = b.map(e => e.textContent); return [320, 374, 390].map(w => { s.parentElement.style.width = w + 'px'; ['1,400', '146', '88', '$12,367'].forEach((v, i) => { b[i].textContent = v }); const over = s.scrollWidth - s.clientWidth; s.parentElement.style.width = ''; was.forEach((v, i) => { b[i].textContent = v }); return over }).join() })
   check('player: big counts fit a narrow column', spill === '0,0,0', spill)
+  const arrows = async y => { await page.evaluate(y => { document.getElementById('detailScrollBody').scrollTop = y }, y); await wait(page, 500); return page.evaluate(() => ['playerBackBtn', 'barBackBtn'].map(id => { const b = document.getElementById(id).getBoundingClientRect(); return +!!document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2)?.closest('#' + id) }).join('')) }
+  const arrowsAt = [await arrows(0), await arrows(120), await arrows(0), await arrows(400), await arrows(380)]
+  await page.tap('#barBackBtn'); await wait(page)
+  check('player: a back arrow in the search row once the banner has gone', arrowsAt.join() === '10,01,10,00,01' && await page.evaluate(() => location.hash) === '#/players', arrowsAt)
+  await goTo(page, '#/players/' + encodeURIComponent('Player 0')); await arrows(0)
   // One row: search opens over the filters, and shares with them once typed in
   const row = () => page.evaluate(() => { const w = q => document.querySelector('#detailBar ' + q).getBoundingClientRect(); return { box: Math.round(w('.search-wrap').width), chips: document.querySelector('#detailBar .fchip').checkVisibility({ visibilityProperty: true }), high: w('.search-wrap').height, cards: document.querySelectorAll('#cardList .card-item').length } })
   const rows = [await row()]
