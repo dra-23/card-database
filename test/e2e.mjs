@@ -166,7 +166,7 @@ async function fold() {
   check('folding keeps the card', s.card === 390 && s.name === before.name && s.hash === before.hash, s)
   await page.setViewportSize({ width: 884, height: 1104 }); await wait(page, 700); s = await look(page)
   check('unfolding keeps the card', s.player === before.player && s.card === before.card && s.name === before.name, s)
-  await page.click('#detailSearchBackBtn'); await wait(page); s = await look(page)
+  await page.click('#playerBackBtn'); await wait(page); s = await look(page)
   check('back arrow returns to all players', !s.player && s.gallery > 0, s)
   await page.click('#rail-collection'); await wait(page)
   await page.click('#collectionList .card-item:nth-child(2)'); await wait(page)
@@ -550,6 +550,21 @@ async function everyday() {
   await goTo(page, '#/players/' + encodeURIComponent('Player 0'))
   const top0 = await page.evaluate(() => { const mine = __data.Cards.filter(c => c.Player === 'Player 0'), own = mine.filter(c => c.Owned), g = own.filter(c => c['Grading Company'] !== 'Raw'); const t = document.querySelector('[data-player-id="Player 0"]'); return [[...document.querySelectorAll('#playerStats b')].map(b => b.textContent).join() + '|' + t.querySelector('.tile-count').textContent + '|' + t.querySelector('.tile-subtitle').textContent, `${own.length},${mine.length - own.length},${g.length},–|${own.length}|${g.length} graded`] })
   check('player: the counts on the page and the tile', top0[0] === top0[1], top0)
+  const spill = await page.evaluate(() => { const s = document.getElementById('playerStats'), b = [...s.querySelectorAll('b')], was = b.map(e => e.textContent); return [320, 374, 390].map(w => { s.parentElement.style.width = w + 'px'; ['1,400', '146', '88', '$12,367'].forEach((v, i) => { b[i].textContent = v }); const over = s.scrollWidth - s.clientWidth; s.parentElement.style.width = ''; was.forEach((v, i) => { b[i].textContent = v }); return over }).join() })
+  check('player: big counts fit a narrow column', spill === '0,0,0', spill)
+  const arrows = async y => { await page.evaluate(y => { document.getElementById('detailScrollBody').scrollTop = y }, y); await wait(page, 500); return page.evaluate(() => ['playerBackBtn', 'barBackBtn'].map(id => { const b = document.getElementById(id).getBoundingClientRect(); return +!!document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2)?.closest('#' + id) }).join('')) }
+  const arrowsAt = [await arrows(0), await arrows(120), await arrows(0), await arrows(400), await arrows(380)]
+  await page.tap('#barBackBtn'); await wait(page)
+  check('player: a back arrow in the search row once the banner has gone', arrowsAt.join() === '10,01,10,00,01' && await page.evaluate(() => location.hash) === '#/players', arrowsAt)
+  await goTo(page, '#/players/' + encodeURIComponent('Player 0')); await arrows(0)
+  // One row: search opens over the filters, and shares with them once typed in
+  const row = () => page.evaluate(() => { const w = q => document.querySelector('#detailBar ' + q).getBoundingClientRect(); return { box: Math.round(w('.search-wrap').width), chips: document.querySelector('#detailBar .fchip').checkVisibility({ visibilityProperty: true }), high: w('.search-wrap').height, cards: document.querySelectorAll('#cardList .card-item').length } })
+  const rows = [await row()]
+  await page.tap('#cardSearchInput'); await wait(page, 400); rows.push(await row())
+  await page.keyboard.type('zzz'); await page.keyboard.press('Enter'); await wait(page, 400); rows.push(await row())
+  await page.tap('#cardSearchClear'); await wait(page, 400); rows.push(await row())
+  await page.tap('#cardSearchInput'); await wait(page, 400); await page.tap('#cardSearchClear'); await wait(page, 400); rows.push(await row())
+  check('player: search opens, shares the row with the filters, and closes', rows.map(r => +(r.box > 300) + '' + +(r.box > 100) + +r.chips + +(r.cards > 0)).join(' ') === '0011 1101 0110 0011 0011', rows)
   await goTo(page, '#/players')
 
   // While the bars hide and come back, nothing may show between them, and the
@@ -578,8 +593,8 @@ async function everyday() {
   const cdp = await page.context().newCDPSession(page)
   await cdp.send('Emulation.setSafeAreaInsetsOverride', { insets: { top: 58 } })
   await goTo(page, '#/players/' + encodeURIComponent('Player 0'))
-  const under = await page.evaluate(() => { const y = q => document.querySelector(q).getBoundingClientRect().top; return ['#editPlayerBtn', '#playerBannerSection [data-page]'].map(q => Math.round(y(q) - y('#playerBannerSection'))).concat(y('#playerBannerSection')) })
-  check('status bar: the banner buttons are in its corner', under.join() === '70,70,0', under)
+  const under = await page.evaluate(() => { const y = q => document.querySelector(q).getBoundingClientRect().top; return ['#playerBackBtn', '#editPlayerBtn', '#playerBannerSection [data-page]'].map(q => Math.round(y(q) - y('#playerBannerSection'))).concat(y('#playerBannerSection')) })
+  check('status bar: the banner buttons are in its corner', under.join() === '70,70,70,0', under)
   const bar = () => page.evaluate(() => [document.getElementById('status-bar-fill').checkVisibility({ opacityProperty: true }), document.querySelector('meta[name="theme-color"]').content, ...['.page-head', '.year-group-header'].map(q => Math.round(document.querySelector('#detailScrollBody ' + q).getBoundingClientRect().top))].join())
   const scrollTo = async y => { await page.evaluate(y => { document.getElementById('detailScrollBody').scrollTop = y }, y); await wait(page, 600) }
   const bars = [await bar()]
@@ -591,9 +606,9 @@ async function everyday() {
   await goTo(page, '#/players'); bars.push(await bar())
   await goTo(page, '#/players/' + encodeURIComponent('Player 0'))
   check('status bar: clear over the banner, colored everywhere else', bars.map(b => b.split(',').slice(0, 2).join()).join(' ') === 'false,#13141E true,#c2caf0 false,#13141E true,#c2caf0 true,#c2caf0 false,#13141E true,#c2caf0', bars)
-  await scrollTo(150); const above = await bar(); await scrollTo(215); const reached = await bar(); await scrollTo(0)
+  await scrollTo(100); const above = await bar(); await scrollTo(170); const reached = await bar(); await scrollTo(0)
   check('status bar: the name never slides under the clock', above.startsWith('false') && reached.startsWith('true'), [above, reached])
-  check('status bar: headings and search stop below it', bars[3].endsWith(',-48,58') && bars[4].endsWith(',58,164'), bars)
+  check('status bar: headings and search stop below it', bars[3].endsWith(',-2,58') && bars[4].endsWith(',58,118'), bars)
   await page.evaluate(() => window._openLightbox([document.getElementById('playerBanner').src])); await still(page)
   const close = await page.evaluate(() => { const b = document.getElementById('imgLightboxClose').getBoundingClientRect(); return [b.top, document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2)?.closest('button')?.id] })
   check('status bar: the photo viewer can be closed', close.join() === '74,imgLightboxClose', close)

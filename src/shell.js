@@ -224,6 +224,9 @@ function appShellHTML() {
             <div id="detailHero">
             <div id="playerBannerSection">
               <img id="playerBanner" alt="">
+              <button class="top-bar-icon-btn" id="playerBackBtn" aria-label="Back to players">
+                <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="12" x2="5" y2="12"></line><polyline points="12 19 5 12 12 5"></polyline></svg>
+              </button>
               <button class="top-bar-icon-btn" id="editPlayerBtn" aria-label="Edit player">
                 <span class="material-symbols-outlined">edit</span>
               </button>
@@ -232,24 +235,23 @@ function appShellHTML() {
               </button>
               <div id="playerTitle">
                 <h2 id="playerName"></h2>
-                <div id="playerSpan"></div>
               </div>
             </div>
             <div id="playerStats">
               ${['Sleevd', 'Unsleevd', 'Graded', 'Value'].map(l => `<div><b id="playerStat${l}">–</b>${l}</div>`).join('')}
             </div>
             </div>
-            <div class="page-head">
-              <div class="search-filter-row" id="detailSearchRow">
-                <button class="detail-search-back-btn" id="detailSearchBackBtn" aria-label="Back">
-                  <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="12" x2="5" y2="12"></line><polyline points="12 19 5 12 12 5"></polyline></svg>
+            <!-- One row: search is a round button until it is tapped (style.css) -->
+            <div class="page-head" id="detailBar">
+              <button id="barBackBtn" aria-label="Back to players">
+                <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="12" x2="5" y2="12"></line><polyline points="12 19 5 12 12 5"></polyline></svg>
+              </button>
+              <div class="search-wrap">
+                <span class="material-symbols-outlined" aria-hidden="true">search</span>
+                <input type="text" id="cardSearchInput" class="search-input-expressive" placeholder="Search cards...">
+                <button class="search-clear-btn" tabindex="-1" id="cardSearchClear" aria-label="Clear search">
+                  <span class="material-symbols-outlined" style="font-size:18px;">close</span>
                 </button>
-                <div class="search-wrap">
-                  <input type="text" id="cardSearchInput" class="search-input-expressive" placeholder="Search cards...">
-                  <button class="search-clear-btn" tabindex="-1" id="cardSearchClear">
-                    <span class="material-symbols-outlined" style="font-size:18px;">close</span>
-                  </button>
-                </div>
               </div>
               ${filterChips('detailFilterChips', ['wishlist', 'favorite', 'graded', 'rc', 'auto', 'mem', 'numbered'])}
             </div>
