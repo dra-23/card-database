@@ -547,6 +547,11 @@ async function everyday() {
   const count = await page.textContent('#totalOwnedCounter')
   check('players: says how many players and cards', count === '40 players · 240 cards', count)
 
+  await goTo(page, '#/players/' + encodeURIComponent('Player 0'))
+  const top0 = await page.evaluate(() => { const mine = __data.Cards.filter(c => c.Player === 'Player 0'), own = mine.filter(c => c.Owned), g = own.filter(c => c['Grading Company'] !== 'Raw'); const t = document.querySelector('[data-player-id="Player 0"]'); return [[...document.querySelectorAll('#playerStats b')].map(b => b.textContent).join() + '|' + t.querySelector('.tile-count').textContent + '|' + t.querySelector('.tile-subtitle').textContent, `${own.length},${mine.length - own.length},${g.length},–|${own.length}|${g.length} graded`] })
+  check('player: the counts on the page and the tile', top0[0] === top0[1], top0)
+  await goTo(page, '#/players')
+
   // c1 is in the collection, c280 is on the unsleevd list
   const fill = async (player, year, set, no) => {
     await page.selectOption('#f_player', player)

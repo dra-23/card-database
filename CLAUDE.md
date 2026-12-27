@@ -119,7 +119,9 @@ transition: box-shadow 0.25s cubic-bezier(0.2,0,0,1), transform 0.25s cubic-bezi
 
 **Card thumbnails:** `border-radius: 0` (no rounding — preserves full card corners)
 
-**Player tiles:** `aspect-ratio: 3/4`, `object-fit: cover` — always fills the tile edge-to-edge (cropping top/bottom for portrait images, left/right for landscape) so every tile image matches the nameplate's width.
+**Player tiles:** `aspect-ratio: 3/4`, `object-fit: cover` — always fills the tile edge-to-edge (cropping top/bottom for portrait images, left/right for landscape) so every tile image matches the nameplate's width. The purple count (`.tile-count`) is a small upright tile overlapping the picture's corner.
+
+**Player page top:** the banner (or the player's picture if there is none) edge to edge with the name over its foot (`#playerTitle`), then sleevd / unsleevd / graded / value in `#playerStats`. Keep everything else off the banner.
 
 ---
 
