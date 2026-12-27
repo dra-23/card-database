@@ -574,6 +574,19 @@ async function everyday() {
   await page.evaluate(() => { document.getElementById('collectionScrollBody').scrollTop = 0 }); await still(page)
   await goTo(page, '#/players')
 
+  // Under a status bar 58px high: in the corner, and not hidden by it
+  const cdp = await page.context().newCDPSession(page)
+  await cdp.send('Emulation.setSafeAreaInsetsOverride', { insets: { top: 58 } })
+  await goTo(page, '#/players/' + encodeURIComponent('Player 0'))
+  const under = await page.evaluate(() => { const y = q => document.querySelector(q).getBoundingClientRect().top; return ['#editPlayerBtn', '#playerBannerSection [data-page]'].map(q => Math.round(y(q) - y('#playerBannerSection'))).concat(y('#playerBannerSection')) })
+  check('status bar: the banner buttons are in its corner', under.join() === '12,12,58', under)
+  await page.evaluate(() => window._openLightbox([document.getElementById('playerBanner').src])); await still(page)
+  const close = await page.evaluate(() => { const b = document.getElementById('imgLightboxClose').getBoundingClientRect(); return [b.top, document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2)?.closest('button')?.id] })
+  check('status bar: the photo viewer can be closed', close.join() === '74,imgLightboxClose', close)
+  await page.tap('#imgLightboxClose'); await still(page)
+  await cdp.send('Emulation.setSafeAreaInsetsOverride', { insets: {} })
+  await goTo(page, '#/players')
+
   // c1 is in the collection, c280 is on the unsleevd list
   const fill = async (player, year, set, no) => {
     await page.selectOption('#f_player', player)

@@ -425,7 +425,7 @@ a.cf2-chip { display: inline-flex; align-items: center; text-decoration: none; }
 #playerTitle { position: absolute; inset: auto 0 0; padding: 48px 20px 14px; background: linear-gradient(transparent, rgba(10,11,20,0.55) 45%, rgba(10,11,20,0.85)); color: #fff; pointer-events: none; }
 #playerName { margin: 0; font: 700 clamp(26px, 8vw, 32px)/1.1 'Google Sans Display'; overflow-wrap: break-word; }
 #playerSpan { min-height: 21px; margin-top: 2px; font-size: 15px; line-height: 1.4; }
-#playerBannerSection .top-bar-icon-btn { position: absolute; top: calc(env(safe-area-inset-top) + 12px); right: 12px; background: rgba(0,0,0,0.36); color: #fff; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
+#playerBannerSection .top-bar-icon-btn { position: absolute; top: 12px; right: 12px; background: rgba(0,0,0,0.36); color: #fff; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
 #playerBannerSection #editPlayerBtn { right: 60px; }
 #playerStats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 3px; padding: 3px 0; }
 #playerStats div { padding: 10px 2px; border-radius: 6px; background: var(--md-surface-2); text-align: center; font-size: 13px; color: var(--md-on-surface-variant); }
@@ -951,7 +951,7 @@ a.cf2-chip { display: inline-flex; align-items: center; text-decoration: none; }
 #imgLightbox { display: none; position: fixed; inset: 0; z-index: 1400; background: rgba(0,0,0,0.92); align-items: center; justify-content: center; }
 #imgLightbox.open { display: flex; }
 #imgLightboxImg { max-width: 80vw; max-height: 88vh; object-fit: contain; border-radius: 10px; }
-#imgLightboxClose { position: absolute; top: 16px; right: 16px; width: 44px; height: 44px; border-radius: 50%; border: none; background: rgba(255,255,255,0.18); color: #fff; font-size: 20px; cursor: pointer; display: flex; align-items: center; justify-content: center; }
+#imgLightboxClose { position: absolute; top: calc(env(safe-area-inset-top) + 16px); right: 16px; width: 44px; height: 44px; border-radius: 50%; border: none; background: rgba(255,255,255,0.18); color: #fff; font-size: 20px; cursor: pointer; display: flex; align-items: center; justify-content: center; }
 #imgLightboxPrev, #imgLightboxNext { position: absolute; top: 50%; transform: translateY(-50%); width: 48px; height: 48px; border-radius: 50%; border: none; background: rgba(255,255,255,0.18); color: #fff; font-size: 32px; cursor: pointer; display: flex; align-items: center; justify-content: center; }
 #imgLightboxPrev { left: 16px; }
 #imgLightboxNext { right: 16px; }
