@@ -73,6 +73,7 @@ src/
 
   components/
     card-detail.js     — renderCardPanelInto(), showCard(), handleCardTap(), same-set preview
+    card-row.js        — cardRowHTML(): a card's row in Collection and on a player's page
     card-form.js       — add/edit card form, AI photo identification, prefill
     card-search.js     — Cardsight text search + scan-to-identify sheet
     badge-picker.js    — long-press badge quick-picker sheet
@@ -108,7 +109,7 @@ functions/index.js     — Cloud Run: `cardsight` (/api/cardsight/**)
 
 **Dark mode:** `[data-theme="dark"]` on `<html>`. Toggled via `src/theme.js`. Pref stored in `localStorage` as `'light'`, `'dark'`, or `'system'`.
 
-**Material 3 Expressive elevation (player tiles, graded tiles):**
+**Material 3 Expressive elevation (player tiles):**
 ```css
 box-shadow: 0 2px 4px rgba(0,0,0,0.12), 0 6px 20px rgba(0,0,0,0.09);
 transition: box-shadow 0.25s cubic-bezier(0.2,0,0,1), transform 0.25s cubic-bezier(0.2,0,0,1);
@@ -164,6 +165,8 @@ Collection, Graded and a player's cards are drawn by `createCardList()` in `src/
 
 - A row is rebuilt only when its card is a different object or its `extra` string changed, so **anything a row shows that isn't on the card itself must be in `extra`** (player name, sort mode, owned count).
 - `state.js` keeps the same object for documents that didn't change. **Never edit a card or player in place**; save it and let the snapshot replace it.
+- A group of rows is one rounded shape (`.collection-card-list`: 6px blocks, 3px gaps, like an `.st-panel`). The saved value and gain show on the right of a row, the sale if it's sold, or the price paid in the Price paid sort.
+- Graded shows the whole slab (`object-fit: contain`), with your slab count, average and 10s in `#gradedSummary` above the list (hidden while searching).
 - Rows far from the screen don't exist yet, so don't look up a card's row in the DOM to find out about the card.
 - Pass `keepPlace` to the page's render function when the data changed, and leave it out when the filter, search or sort did (back to the top).
 - Look players up with `state.playerById(id)` / `state.playerName(card)`, and sort with `compareText` / `compareNumber` from `utils.js`.

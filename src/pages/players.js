@@ -1,11 +1,13 @@
 import * as state from '../state.js'
-import { photo, isOwned, isWanted, isSold, soldBadgeHTML, matchesSearch, compareText, compareNumber, escapeAttr, imgPh, emptyStateHTML, clearLabel } from '../utils.js'
+import { photo, isOwned, isWanted, matchesSearch, compareText, compareNumber, escapeAttr, emptyStateHTML, clearLabel } from '../utils.js'
 import { go } from '../router.js'
 import { handleCardTap } from '../components/card-detail.js'
+import { cardRowHTML } from '../components/card-row.js'
 import { createGrid, createCardList } from '../list.js'
 
 const list = createCardList('cardList', 'detailScrollBody', {
-  gridClass: 'collection-card-list', rowHeight: 100, build: buildCardRow,
+  gridClass: 'collection-card-list', rowHeight: 103,
+  build: c => cardRowHTML(c, { title: `${c.Year} ${c.Set || ''}`, sub: `#${c.Number || 'N/A'}` }),
 })
 const showTiles = createGrid('playerGrid', buildTile, (el, p) => el.classList.toggle('tile-selected', p.id === state.selectedPlayer?.id))
 
@@ -163,37 +165,8 @@ export function renderDetail(player, { keepPlace = false } = {}) {
   }
   list.show([...groups].map(([year, cards]) => ({
     key: year, cards,
-    head: `<div class="year-group-header">${year}<span class="year-count">${cards.filter(isOwned).length} owned</span></div>`,
+    head: `<div class="year-group-header"><span class="year-group-key">${year}</span><span class="year-count">${cards.filter(isOwned).length} owned</span></div>`,
   })), { reset: !keepPlace })
-}
-
-function buildCardRow(c) {
-  const owned     = isOwned(c)
-  const co        = c['Grading Company'] || '', gr = c.Grade || ''
-  const isRC       = c.RC       === true || c.RC       === 'true'
-  const isAuto     = c.Auto     === true || c.Auto     === 'true'
-  const isMem      = c.Mem === true || c.Mem === 'true' || c.Patch === true || c.Patch === 'true'
-  const isNumbered = c.Numbered === true || c.Numbered === 'true'
-  const serialNum  = c.SerialNumber || ''
-  const gradeBadge    = (co && co !== 'Raw') ? `<span class="badge-grade" data-co="${co}">${co} ${gr}</span>` : ''
-  const rcBadge       = isRC       ? `<span class="badge-rc">RC</span>`         : ''
-  const autoBadge     = isAuto     ? `<span class="badge-auto">AUTO</span>`     : ''
-  const memBadge      = isMem      ? `<span class="badge-mem">MEM</span>`       : ''
-  const numberedBadge = isNumbered ? `<span class="badge-numbered">#'d${serialNum ? ` ${serialNum}` : ''}</span>` : ''
-  const soldBadge     = soldBadgeHTML(c)
-  const hasBadges     = soldBadge || gradeBadge || rcBadge || autoBadge || memBadge || numberedBadge
-
-  return `<div class="card-item ${!owned ? 'not-owned' : ''} ${isSold(c) ? 'is-sold' : ''}" data-card-id="${escapeAttr(c.id)}">
-    <img class="card-thumb" src="${photo(c['App Image'])}" alt="" loading="lazy" decoding="async" ${imgPh(c)}>
-    <div class="card-info">
-      <div class="card-info-row1">${c.Year} ${c.Set || ''}</div>
-      <div class="card-info-row2">#${c.Number || 'N/A'}</div>
-      ${hasBadges ? `<div class="card-badge-tray">${soldBadge}${gradeBadge}${rcBadge}${autoBadge}${memBadge}${numberedBadge}</div>` : ''}
-    </div>
-    <button class="card-row-menu-btn" data-menu-card="${escapeAttr(c.id)}" aria-label="Card options">
-      <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg>
-    </button>
-  </div>`
 }
 
 // ── Wire up card row clicks via event delegation ───────────────────────────
