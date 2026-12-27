@@ -169,6 +169,7 @@ Collection, Graded and a player's cards are drawn by `createCardList()` in `src/
 - `state.js` keeps the same object for documents that didn't change. **Never edit a card or player in place**; save it and let the snapshot replace it.
 - A group of rows is one rounded shape (`.collection-card-list`: 6px blocks, 3px gaps, like an `.st-panel`). The saved value and gain show on the right of a row, the sale if it's sold, or the price paid in the Price paid sort.
 - Graded shows the whole slab (`object-fit: contain`), with your slab count, average and 10s in `#gradedSummary` above the list (hidden while searching).
+- Each group is a section holding its heading and rows, so a sticky heading is pushed out by the next one. Page headers hide by moving `top` through `--dock`, the same as the headings; don't animate them with transforms (see PAGE HEADERS in `style.css`).
 - Rows far from the screen don't exist yet, so don't look up a card's row in the DOM to find out about the card.
 - Pass `keepPlace` to the page's render function when the data changed, and leave it out when the filter, search or sort did (back to the top).
 - Look players up with `state.playerById(id)` / `state.playerName(card)`, and sort with `compareText` / `compareNumber` from `utils.js`.

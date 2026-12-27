@@ -552,6 +552,28 @@ async function everyday() {
   check('player: the counts on the page and the tile', top0[0] === top0[1], top0)
   await goTo(page, '#/players')
 
+  // While the bars hide and come back, nothing may show between them, and the
+  // search bar stays under the banner's counts
+  const glued = (body, above) => page.evaluate(async ([body, above]) => {
+    const el = document.getElementById(body), box = e => e.getBoundingClientRect(), bad = []
+    const look = when => {
+      const head = box(el.querySelector('.page-head')), top = box(el).top
+      const next = [...el.querySelectorAll('.year-group-header')].map(box).find(b => b.bottom > Math.max(head.bottom, top) + 1)
+      if (next.top - Math.max(head.bottom, top) > 1.5 && !(document.getElementById('gradedSummary').contains(document.elementFromPoint(200, head.bottom + 20)))) bad.push([when, 'gap', Math.round(next.top - head.bottom)])
+      if (above && head.top < box(document.querySelector(above)).bottom - 1 && box(document.querySelector(above)).bottom > top) bad.push([when, 'covers', Math.round(head.top)])
+    }
+    for (const step of [...Array(45).fill(14), ...Array(45).fill(-14)]) { el.scrollTop += step; await new Promise(requestAnimationFrame); look(Math.round(el.scrollTop)) }
+    return bad
+  }, [body, above])
+  await goTo(page, '#/players/' + encodeURIComponent('Player 0'))
+  let gaps = await glued('detailScrollBody', '#playerStats')
+  check('scrolling: a player page has no gap under the search bar', !gaps.length, gaps.slice(0, 5))
+  await goTo(page, '#/collection')
+  gaps = await glued('collectionScrollBody')
+  check('scrolling: no cards between the title and the year', !gaps.length, gaps.slice(0, 5))
+  await page.evaluate(() => { document.getElementById('collectionScrollBody').scrollTop = 0 }); await still(page)
+  await goTo(page, '#/players')
+
   // c1 is in the collection, c280 is on the unsleevd list
   const fill = async (player, year, set, no) => {
     await page.selectOption('#f_player', player)
