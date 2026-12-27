@@ -1,10 +1,11 @@
 import * as state from '../state.js'
 import { photo, isOwned, isSold, matchesSearch, compareText, compareNumber, escapeAttr, imgPh, emptyStateHTML } from '../utils.js'
+import { savedMarketValue } from '../services/market-value.js'
 import { createCardList } from '../list.js'
 
 const list = createCardList('gradedList', 'gradedScrollBody', {
   // Up to a dozen tiles fit on a line, so blocks are bigger to come out even
-  gridClass: 'graded-grid', rowHeight: 270, block: 360, build: buildGradedRow,
+  gridClass: 'graded-grid', rowHeight: 320, block: 360, build: buildGradedRow,
 })
 
 /** `keepPlace`: the cards changed, not what's being shown */
@@ -45,6 +46,16 @@ export function renderGradedView({ keepPlace = false } = {}) {
     b[1].length - a[1].length || compareText(a[0], b[0])
   )
 
+  // Slabs you have, at the top; out of the way while searching
+  const summary = document.getElementById('gradedSummary')
+  const mine = cards.filter(isOwned), grades = mine.map(c => parseFloat(c.Grade)).filter(g => !isNaN(g))
+  summary.hidden = !!state.gradedSearchQuery || !mine.length
+  if (!summary.hidden) summary.innerHTML = [
+    [mine.length, 'slabs'],
+    [grades.length ? (grades.reduce((sum, g) => sum + g, 0) / grades.length).toFixed(1) : '–', 'avg grade'],
+    [grades.filter(g => g >= 10).length, 'gem mint 10s'],
+  ].map(([n, label]) => `<div><b>${n}</b>${label}</div>`).join('')
+
   if (sortedGroups.length === 0) {
     list.empty(state.gradedSearchQuery
       ? emptyStateHTML({ icon: 'search_off', title: 'No graded cards match', body: `Nothing matches “${escapeAttr(state.gradedSearchQuery)}”.`, action: { scope: 'graded', label: 'Clear search' } })
@@ -62,15 +73,17 @@ function buildGradedRow(c) {
   const co          = c['Grading Company'] || ''
   const gr          = c.Grade || ''
   const owned       = isOwned(c)
-  const gradeLabel  = `${co} ${gr}`.trim()
+  const worth       = savedMarketValue(c)
   const imgSrc      = photo(c.PSAImage || c['App Image'])
 
   return `<div class="graded-tile ${!owned ? 'not-owned' : ''} ${isSold(c) ? 'is-sold' : ''}" data-card-id="${escapeAttr(c.id)}" data-co="${co}">
     <img class="graded-tile-img" src="${imgSrc}" alt="" decoding="async" ${imgPh(c)}>
     ${isSold(c) ? '<span class="badge-sold graded-tile-sold">SOLD</span>' : ''}
     <div class="graded-tile-bar">
-      <div class="graded-tile-grade">${gradeLabel}</div>
-      <div class="graded-tile-set">${c.Year || ''} ${c.Set || ''}</div>
+      <div class="graded-tile-grade ${String(gr).length > 4 ? 'long' : ''}"><small>${co}</small>${gr}</div>
+      <div class="graded-tile-set">${c.Year || ''} ${c.Set || ''}
+        <small>#${c.Number || 'N/A'}${worth != null ? ` · $${Math.round(worth).toLocaleString()}` : ''}</small>
+      </div>
     </div>
   </div>`
 }

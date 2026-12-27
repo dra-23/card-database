@@ -567,8 +567,8 @@ a.cf2-chip { display: inline-flex; align-items: center; text-decoration: none; }
 /* ================================================================
    CARD LIST ITEMS
    ================================================================ */
-.card-item { display: flex; align-items: center; gap: 12px; padding: 10px 16px; border-radius: 0; margin: 0; cursor: pointer; border: none; position: relative; }
-.card-item::after { content: ''; position: absolute; bottom: 0; left: 88px; right: 0; height: 1px; background: var(--md-outline); opacity: 0.18; pointer-events: none; }
+.card-item { display: flex; align-items: center; gap: 12px; min-width: 0; padding: 10px 6px 10px 14px; border-radius: 6px; background: var(--md-surface-2); cursor: pointer; position: relative; }
+.card-item:active { background: color-mix(in srgb, var(--md-on-surface) 8%, var(--md-surface-2)); }
 /* Not in the collection: the picture fades, the words stay readable */
 .card-item.not-owned:not(.is-sold) .card-thumb { opacity: 0.4; }
 .card-item.not-owned:not(.is-sold) .card-badge-tray { opacity: 0.6; }
@@ -594,8 +594,10 @@ a.cf2-chip { display: inline-flex; align-items: center; text-decoration: none; }
 .st-mv-thumb.img-ph .img-ph-text { display: none; }
 .st-mv-thumb.img-ph .img-ph-mark { font-size: 16px; }
 .card-info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-.card-info-row1 { font-weight: 700; font-size: 17px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.card-info-row2 { font-size: 15px; opacity: 0.6; }
+.card-info-row1 { display: flex; align-items: center; gap: 4px; font-weight: 700; font-size: 17px; }
+.card-info-row1 > span:first-child { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.card-row-star { width: 16px; height: 16px; flex-shrink: 0; fill: #C9A227; }
+.card-info-row2 { font-size: 15px; opacity: 0.6; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .card-badge-tray { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 4px; align-items: center; }
 .badge-grade    { background: var(--co-psa); color: #fff; font-size: 13px; font-weight: 800; padding: 3px 9px; border-radius: 6px; text-transform: uppercase; white-space: nowrap; }
 .badge-grade[data-co="BGS"] { background: var(--co-bgs); }
@@ -685,14 +687,14 @@ a.cf2-chip { display: inline-flex; align-items: center; text-decoration: none; }
 .sort-menu-opt.on .sort-menu-check { opacity: 1; }
 [data-theme="dark"] .sort-menu-opt:hover { background: var(--md-surface-2); }
 
-/* Market value under a Collection row (Value / Gain-Loss sorts) */
-.card-row-value { font-size: 14px; font-weight: 700; color: var(--md-on-surface); margin-top: 4px; }
-.card-row-gain { font-size: 13px; font-weight: 600; margin-left: 6px; }
-.card-row-worth { font-size: 13px; font-weight: 500; color: var(--md-on-surface-variant); margin-left: 2px; }
-.card-row-gain.up { color: #2E7D32; }
-.card-row-gain.down { color: #C62828; }
-[data-theme="dark"] .card-row-gain.up { color: #81C784; }
-[data-theme="dark"] .card-row-gain.down { color: #EF9A9A; }
+/* What the card is worth (or sold for), on the right of a row */
+.card-row-money { flex-shrink: 0; text-align: right; font-size: 16px; font-weight: 700; line-height: 1.3; }
+.card-row-money small { display: block; font-size: 13px; font-weight: 600; color: var(--md-on-surface-variant); }
+.card-row-money .up { color: #2E7D32; }
+.card-row-money .down { color: #C62828; }
+[data-theme="dark"] .card-row-money .up { color: #81C784; }
+[data-theme="dark"] .card-row-money .down { color: #EF9A9A; }
+.card-row-money + .card-row-menu-btn { margin-left: -6px; }
 
 /* Empty list states (utils.js → emptyStateHTML) */
 .empty-state { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 6px; padding: 56px 32px; }
@@ -713,27 +715,40 @@ a.cf2-chip { display: inline-flex; align-items: center; text-decoration: none; }
    YEAR GROUP HEADERS
    ================================================================ */
 #playerDetailPill { display: block; }
-.year-group-header { padding: 0 16px; height: var(--coll-h1); font-family: 'Google Sans Display'; font-size: 22px; font-weight: 700; color: var(--md-on-surface); position: sticky; top: var(--dock); background: var(--md-surface); z-index: 10; border-bottom: 1px solid var(--md-surface-2); display: flex; align-items: center; justify-content: space-between; overflow: hidden; transition: top 0.3s cubic-bezier(0.05, 0.7, 0.1, 1); }
+.year-group-header { padding: 0 20px; height: var(--coll-h1); font-family: 'Google Sans Display'; font-size: 22px; font-weight: 700; color: var(--md-on-surface); position: sticky; top: var(--dock); background: var(--md-surface); z-index: 10; display: flex; align-items: center; justify-content: space-between; overflow: hidden; transition: top 0.3s cubic-bezier(0.05, 0.7, 0.1, 1); }
 .year-group-key { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-right: 8px; }
-.year-group-header .year-count { font-size: 16px; font-weight: 700; opacity: 0.5; font-family: 'Google Sans'; flex-shrink: 0; }
-.year-sub-header { position: sticky; top: calc(var(--dock) + var(--coll-h1)); transition: top 0.3s cubic-bezier(0.05, 0.7, 0.1, 1); background: var(--md-surface); z-index: 9; padding: 5px 16px; font-size: 15px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px; color: var(--md-on-surface-variant); border-bottom: 1px solid var(--md-surface-2); }
-/* As many columns as fit, so wide lists don't stretch into long thin rows */
-.collection-card-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); }
+.year-group-header .year-count { padding: 4px 11px; border-radius: 99px; background: var(--md-surface-2); font: 700 14px/1.3 'Google Sans'; color: var(--md-on-surface-variant); flex-shrink: 0; }
+.year-sub-header { position: sticky; top: calc(var(--dock) + var(--coll-h1)); transition: top 0.3s cubic-bezier(0.05, 0.7, 0.1, 1); background: var(--md-surface); z-index: 9; padding: 5px 20px; font-size: 15px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px; color: var(--md-on-surface-variant); }
+/* A group is one rounded shape made of its rows, like an .st-panel.
+   As many columns as fit, so wide lists don't stretch into long thin rows */
+.collection-card-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); gap: 3px; margin: 0 12px 12px; border-radius: 26px; overflow: hidden; }
+/* A long group is drawn in several pieces (list.js): round only its ends */
+.collection-card-list:has(+ .collection-card-list) { margin-bottom: 3px; border-end-start-radius: 0; border-end-end-radius: 0; }
+.collection-card-list + .collection-card-list { border-start-start-radius: 0; border-start-end-radius: 0; }
 
 /* ================================================================
    GRADED VIEW
    ================================================================ */
 #gradedList { display: block; padding-bottom: 16px; }
-.graded-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; padding: 12px 16px; }
-.graded-tile { border-radius: 20px; overflow: hidden; background: var(--md-surface-2); position: relative; cursor: pointer; box-shadow: 0 3px 6px rgba(0,0,0,0.16), 0 10px 26px rgba(0,0,0,0.14); display: flex; flex-direction: column; transition: box-shadow 0.25s cubic-bezier(0.2,0,0,1), transform 0.25s cubic-bezier(0.2,0,0,1); }
-.graded-tile:active { transform: scale(0.95); box-shadow: 0 1px 2px rgba(0,0,0,0.10); }
-.graded-tile-img { width: 100%; aspect-ratio: 3/4; object-fit: cover; display: block; background: #eee; }
-.graded-tile-bar { padding: 10px 12px 12px; display: flex; flex-direction: column; gap: 3px; background: var(--co-psa); color: #fff; }
-.graded-tile[data-co="BGS"] .graded-tile-bar { background: var(--co-bgs); }
-.graded-tile[data-co="SGC"] .graded-tile-bar { background: var(--co-sgc); color: #1e1e1e; }
-.graded-tile[data-co="CGC"] .graded-tile-bar { background: var(--co-cgc); }
-.graded-tile-grade { font-family: 'Google Sans Display'; font-size: 18px; font-weight: 700; line-height: 1; }
-.graded-tile-set { font-size: 13px; opacity: 0.5; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.graded-summary { display: grid; grid-template-columns: repeat(3, 1fr); gap: 3px; margin: 12px 12px 0; border-radius: 26px; overflow: hidden; }
+.graded-summary[hidden] { display: none; }
+.graded-summary div { padding: 11px 4px; border-radius: 6px; background: var(--md-surface-2); text-align: center; font-size: 13px; color: var(--md-on-surface-variant); }
+.graded-summary b { display: block; font: 700 26px/1.15 'Google Sans Display'; color: var(--md-on-surface); }
+.graded-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 12px; padding: 4px 12px 12px; }
+.graded-tile { border-radius: 26px; overflow: hidden; position: relative; cursor: pointer; display: flex; flex-direction: column; gap: 3px; transition: transform 0.25s cubic-bezier(0.2,0,0,1); }
+.graded-tile:active { transform: scale(0.95); }
+/* The whole slab, never cropped */
+.graded-tile-img { width: 100%; aspect-ratio: 3/4; box-sizing: border-box; padding: 12px; border-radius: 6px; object-fit: contain; display: block; background: var(--md-surface-2); }
+.graded-tile-bar { flex: 1; display: flex; align-items: center; gap: 10px; padding: 10px; border-radius: 6px; background: var(--md-surface-2); }
+.graded-tile-grade { --co: var(--co-psa); flex-shrink: 0; box-sizing: border-box; min-width: 48px; max-width: 45%; padding: 6px 6px 7px; border-radius: 15px; background: var(--co); color: #fff; text-align: center; font: 700 22px/1 'Google Sans Display'; overflow-wrap: anywhere; }
+.graded-tile-grade.long { font-size: 13px; }
+.graded-tile-grade small { display: block; margin-bottom: 2px; font: 700 11px/1.2 'Google Sans'; }
+.graded-tile[data-co="BGS"] .graded-tile-grade { --co: var(--co-bgs); }
+.graded-tile[data-co="SGC"] .graded-tile-grade { --co: var(--co-sgc); color: #1e1e1e; }
+.graded-tile[data-co="CGC"] .graded-tile-grade { --co: var(--co-cgc); }
+[data-theme="dark"] .graded-tile:is([data-co="PSA"], [data-co="BGS"]) .graded-tile-grade { box-shadow: inset 0 0 0 1px rgba(255,255,255,0.16); }
+.graded-tile-set { min-width: 0; font-size: 14px; font-weight: 600; line-height: 1.25; overflow-wrap: break-word; }
+.graded-tile-set small { display: block; font-size: 13px; font-weight: 500; color: var(--md-on-surface-variant); }
 
 /* ================================================================
    MOBILE NAV BAR
@@ -932,7 +947,7 @@ a.cf2-chip { display: inline-flex; align-items: center; text-decoration: none; }
 
 /* The card showing beside the list */
 @media (min-width: 840px) {
-  .card-item.tp-selected { background: var(--md-surface-2); }
+  .card-item.tp-selected { background: color-mix(in srgb, var(--md-accent) 24%, var(--md-surface-2)); }
   .graded-tile.tp-selected { outline: 3px solid #b6bef8; outline-offset: -3px; }
 }
 
@@ -1313,7 +1328,7 @@ a.cf2-chip { display: inline-flex; align-items: center; text-decoration: none; }
 .skel-chip { width: 34px; height: 18px; border-radius: 6px; margin-top: 8px; }
 .skel-tile, .skel-row { pointer-events: none; box-shadow: none !important; }
 .skel-row::after { display: none; }
-.graded-tile.skel-tile .graded-tile-bar { background: var(--md-surface-2); }
+.graded-tile.skel-tile .graded-tile-bar { flex-direction: column; align-items: stretch; gap: 0; }
 .skel-group-header { padding: 16px 16px 8px; }
 .skel-panel { height: 420px; border-radius: 28px; }
 @media (prefers-reduced-motion: reduce) { .skel::after { display: none; } }
@@ -1329,17 +1344,14 @@ a.cf2-chip { display: inline-flex; align-items: center; text-decoration: none; }
 [data-theme="dark"] .m3-field:focus-within { background: rgba(255,255,255,0.1); }
 [data-theme="dark"] .m3-field.read-only { background: rgba(255,255,255,0.03); }
 [data-theme="dark"] .sheet-handle { background: rgba(255,255,255,0.18); }
-[data-theme="dark"] .card-thumb,
-[data-theme="dark"] .graded-tile-img { background: rgba(255,255,255,0.07); }
+[data-theme="dark"] .card-thumb { background: rgba(255,255,255,0.07); }
 [data-theme="dark"] .rail-item:hover { background: rgba(255,255,255,0.07); }
 [data-theme="dark"] .card-row-menu-btn:active,
 [data-theme="dark"] .search-clear-btn:active { background: rgba(255,255,255,0.14); }
 [data-theme="dark"] .nav-indicator { background: rgba(255,255,255,0.12); }
 [data-theme="dark"] .player-stat-pill,
 [data-theme="dark"] .total-count-pill { background: var(--md-surface-2); }
-[data-theme="dark"] .card-item::after { opacity: 0.12; }
 [data-theme="dark"] .player-tile { box-shadow: 0 3px 8px rgba(0,0,0,0.55), 0 12px 30px rgba(0,0,0,0.45); }
-[data-theme="dark"] .graded-tile { box-shadow: 0 3px 8px rgba(0,0,0,0.55), 0 12px 30px rgba(0,0,0,0.45); }
 [data-theme="dark"] .tile-text-bar { border-top-color: rgba(255,255,255,0.06); }
 
 /* ================================================================
@@ -1419,7 +1431,7 @@ a.cf2-chip { display: inline-flex; align-items: center; text-decoration: none; }
 /* Pointer hover feedback (desktop / tablet with a mouse) */
 @media (hover: hover) and (pointer: fine) {
   .card-item { transition: background 0.15s; }
-  .card-item:not(.skel-row):not(.tp-selected):hover { background: color-mix(in srgb, var(--md-on-surface) 4%, transparent); }
+  .card-item:not(.skel-row):not(.tp-selected):hover { background: color-mix(in srgb, var(--md-on-surface) 5%, var(--md-surface-2)); }
   .card-row-menu-btn { transition: opacity 0.15s, background 0.15s; }
   .card-item:hover .card-row-menu-btn { opacity: 0.9; }
   .player-tile:not(.skel-tile):hover,
@@ -1432,9 +1444,10 @@ a.cf2-chip { display: inline-flex; align-items: center; text-decoration: none; }
 :is(button, a, [data-card-id], .player-tile):focus-visible {
   outline: 2px solid var(--md-accent); outline-offset: 2px;
 }
+.collection-card-list :focus-visible { outline-offset: -3px; } /* the group clips */
 
 /* Numbers that sit in columns or count up shouldn't jitter */
-.total-count-pill, .year-count, .card-row-value,
+.total-count-pill, .year-count, .card-row-money,
 .st-mv-row-val, .st-sale-profit {
   font-variant-numeric: tabular-nums;
 }

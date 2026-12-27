@@ -15,11 +15,11 @@ const SKEL_PLAYERS = times(8, () => `
     <div class="tile-img skel"></div>
     <div class="tile-text-bar"><div class="skel skel-line" style="width:72%"></div><div class="skel skel-line skel-line-sm" style="width:42%"></div></div>
   </div>`)
-const SKEL_ROWS = `<div class="skel-group-header" aria-hidden="true"><div class="skel skel-line" style="width:70px"></div></div>` + times(9, i => `
+const SKEL_ROWS = `<div class="skel-group-header" aria-hidden="true"><div class="skel skel-line" style="width:70px"></div></div><div class="collection-card-list">` + times(9, i => `
   <div class="card-item skel-row" aria-hidden="true">
     <div class="card-thumb skel"></div>
     <div class="card-info"><div class="skel skel-line" style="width:${[62, 48, 70, 55][i % 4]}%"></div><div class="skel skel-line skel-line-sm" style="width:38%"></div><div class="skel skel-chip"></div></div>
-  </div>`)
+  </div>`) + `</div>`
 const SKEL_GRADED = `<div class="skel-group-header" aria-hidden="true"><div class="skel skel-line" style="width:110px"></div></div><div class="graded-grid">` + times(6, () => `
   <div class="graded-tile skel-tile" aria-hidden="true">
     <div class="graded-tile-img skel"></div>
@@ -190,6 +190,7 @@ function appShellHTML() {
                     </div>
                   </div>
                 </div>
+                <div class="graded-summary" id="gradedSummary" hidden></div>
                 <div id="gradedList">${SKEL_GRADED}</div>
               </div>
             </div>

@@ -657,8 +657,18 @@ async function everyday() {
   await fill('Player 7', '2099', 'Newest Set', '1')
   await page.tap('#btnSaveCard'); await eventually(async () => (await look(page)).sheet, x => !x)
   await page.tap('#collSortBtn'); await page.tap('[data-sort="added"]'); await still(page)
-  const top = await page.evaluate(() => [document.querySelector('#collectionList .year-group-key').textContent, document.querySelector('#collectionList .card-info-row1').textContent, typeof __data.Cards.find(c => c.Set === 'Newest Set').Added])
+  const top = await page.evaluate(() => [document.querySelector('#collectionList .year-group-key').textContent, document.querySelector('#collectionList .card-info-row1').innerText.replace(/\s+/g, ' '), typeof __data.Cards.find(c => c.Set === 'Newest Set').Added])
   check('recently added: the new card is first', top.join('|') === 'Last 7 days|Newest Set #1|number', top)
+
+  // What a card is worth shows on its row, and slabs are added up on Graded
+  await page.evaluate(() => { const was = __data.Cards; __data.Cards = was.map(c => c.id === 'c40' ? { ...c, MarketValue: 1250.4, Favorite: true } : c.id === 'c12' ? { ...c, Grade: '9' } : c); __changed('Cards') })
+  await page.tap('#collSortBtn'); await page.tap('[data-sort="year"]'); await still(page)
+  const worth = await page.evaluate(() => { const r = document.querySelector('#collectionList [data-card-id="c40"]'); return [r.querySelector('.card-row-money')?.innerText, !!r.querySelector('.card-row-star')] })
+  check('collection: a row shows its value, the gain and a favorite', worth.join() === '$1,250\n+$1,210,true', worth)
+  await goTo(page, '#/graded')
+  const slabs = await page.evaluate(() => { const g = __data.Cards.filter(c => c['Grading Company'] !== 'Raw' && c.Owned); return [document.getElementById('gradedSummary').innerText.match(/[\d.]+/g).slice(0, 3).join(), [g.length, (g.reduce((n, c) => n + +c.Grade, 0) / g.length).toFixed(1), g.filter(c => c.Grade === '10').length].join()] })
+  check('graded: slabs, average and 10s at the top', slabs[0] === slabs[1], slabs)
+  await goTo(page, '#/collection')
 
   // The words of a card you don't own are as readable as the others
   await page.tap('#collSortBtn'); await page.tap('[data-sort="year"]'); await still(page)
