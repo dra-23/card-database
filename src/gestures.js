@@ -169,8 +169,8 @@ export function attachFormDismissGesture(sheetId, dismissFn) {
 // Scrolling down adds `bar-hidden` to that list and `nav-hidden` to <body>;
 // scrolling up, or being near the top, removes them. Whether anything really
 // hides is up to style.css: only phones and very short windows need the room.
-// Both slide with transforms, never height: a height change would shift the
-// content, fire another scroll event and loop.
+// Neither changes height: that would shift the content, fire another scroll
+// event and loop.
 export function initHideOnScroll() {
   const HIDE_DELTA = 8, MIN_SCROLL = 40, IDLE_REVEAL_MS = 900
   let idle = null

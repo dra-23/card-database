@@ -125,13 +125,25 @@ export function createCardList(id, scrollId, { gridClass, rowHeight, block = BLO
     extraOf = extra
     if (reset) scroller.scrollTop = 0
 
-    const keep = new Set(), order = [], waiting = []
+    const keep = new Set(), waiting = [], order = [] // everything, top to bottom
+    const tree = new Map([[root, []]]) // element → what goes in it
+    let inside = root
     const part = (key, make) => {
       let el = parts.get(key)
       if (!el) parts.set(key, el = make())
       keep.add(key)
       order.push(el)
+      tree.get(inside).push(el)
       return el
+    }
+    // A heading sticks only as long as its own section is on screen, so the
+    // next one pushes it out
+    const section = (key, fill) => {
+      const outer = inside
+      const el = part(key, () => document.createElement('div'))
+      tree.set(inside = el, [])
+      fill()
+      inside = outer
     }
     const heading = (key, html) => {
       if (part(key, () => fromHTML(html))._html === html) return
@@ -140,6 +152,7 @@ export function createCardList(id, scrollId, { gridClass, rowHeight, block = BLO
       if (old.isConnected) old.replaceWith(el)
       parts.set(key, el)
       order[order.length - 1] = el
+      tree.get(inside).splice(-1, 1, el)
     }
     const blocks = (key, cards) => {
       for (let i = 0; i < cards.length; i += block) {
@@ -149,11 +162,14 @@ export function createCardList(id, scrollId, { gridClass, rowHeight, block = BLO
       }
     }
     for (const g of groups) {
-      heading(`h|${g.key}`, g.head)
-      for (const s of g.subs || [g]) {
-        if (g.subs && s.head) heading(`s|${g.key}|${s.key}`, s.head)
-        blocks(`b|${g.key}|${g.subs ? s.key : ''}`, s.cards)
-      }
+      section(`g|${g.key}`, () => {
+        heading(`h|${g.key}`, g.head)
+        if (!g.subs) return blocks(`b|${g.key}|`, g.cards)
+        for (const s of g.subs) section(`gs|${g.key}|${s.key}`, () => {
+          heading(`s|${g.key}|${s.key}`, s.head)
+          blocks(`b|${g.key}|${s.key}`, s.cards)
+        })
+      })
     }
     for (const [key, el] of parts) if (!keep.has(key)) { near.unobserve(el); parts.delete(key) }
 
@@ -166,7 +182,7 @@ export function createCardList(id, scrollId, { gridClass, rowHeight, block = BLO
         if (el._cards) { if (!el._drawn) draw(el); n += el._cards.length }
       }
     }
-    arrange(root, order)
+    for (const [el, inner] of tree) arrange(el, inner)
     const rest = waiting.filter(el => !el._drawn)
     if (rest.length) {
       measure()
