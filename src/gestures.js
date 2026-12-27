@@ -205,9 +205,10 @@ export function initFastScroll(scrollEl, barEl) {
   function reposition() {
     const sr = scrollEl.getBoundingClientRect()
     const pr = barEl.parentElement.getBoundingClientRect()
-    barEl.style.top    = (sr.top - pr.top) + 'px'
-    barEl.style.height = sr.height + 'px'
-    barTop = sr.top; barH = sr.height
+    const under = parseFloat(getComputedStyle(scrollEl).scrollPaddingTop) || 0 // behind the status bar
+    barTop = sr.top + under; barH = sr.height - under
+    barEl.style.top    = (barTop - pr.top) + 'px'
+    barEl.style.height = barH + 'px'
   }
   function updateThumb() {
     const { scrollTop, scrollHeight, clientHeight } = scrollEl
