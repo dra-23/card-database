@@ -643,7 +643,7 @@ async function everyday() {
   await goTo(page, '#/players/' + encodeURIComponent('Player 0'))
   const under = await page.evaluate(() => { const y = q => document.querySelector(q).getBoundingClientRect().top; return ['#playerBackBtn', '#editPlayerBtn', '#playerBannerSection [data-page]'].map(q => Math.round(y(q) - y('#playerBannerSection'))).concat(y('#playerBannerSection')) })
   check('status bar: the banner buttons are in its corner', under.join() === '70,70,70,0', under)
-  const bar = () => page.evaluate(() => [document.getElementById('status-bar-fill').checkVisibility({ opacityProperty: true }), document.querySelector('meta[name="theme-color"]').content, ...['.page-head', '.year-group-header'].map(q => Math.round(document.querySelector('#detailScrollBody ' + q).getBoundingClientRect().top))].join())
+  const bar = async () => (await still(page), page.evaluate(() => [document.getElementById('status-bar-fill').checkVisibility({ opacityProperty: true }), document.querySelector('meta[name="theme-color"]').content, ...['.page-head', '.year-group-header'].map(q => Math.round(document.querySelector('#detailScrollBody ' + q).getBoundingClientRect().top))].join()))
   const scrollTo = async y => { await page.evaluate(y => { document.getElementById('detailScrollBody').scrollTop = y }, y); await wait(page, 600) }
   const bars = [await bar()]
   await page.evaluate(() => document.getElementById('settings-page').classList.add('open')); await still(page); bars.push(await bar())
