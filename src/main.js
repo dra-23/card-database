@@ -305,7 +305,7 @@ function wireNavButtons() {
   document.getElementById('addCardDetailFab')?.addEventListener('click', () => openCardSearch('player'))
 
   // Back button in player detail
-  document.getElementById('detailSearchBackBtn')?.addEventListener('click', () => {
+  document.getElementById('playerBackBtn')?.addEventListener('click', () => {
     // With a card open beside the list this still means "leave this player"
     if (route.card) go({ tab: 'players' })
     else closeLayer()
@@ -355,11 +355,14 @@ function wireSearchInputs() {
       if (clear) clear.classList.toggle('visible', input.value.length > 0)
       onInput(input.value)
     })
+    input.addEventListener('keydown', e => { if (e.key === 'Enter') input.blur() })
+    // Pressing it doesn't take the focus, so a box being typed in stays open
+    clear?.addEventListener('mousedown', e => e.preventDefault())
     clear?.addEventListener('click', () => {
+      if (!input.value) return input.blur() // nothing to clear: close the box
       input.value = ''
       clear.classList.remove('visible')
       onInput('')
-      input.focus()
     })
   }
   bind('cardSearchInput', 'cardSearchClear', v => { state.setCardSearchQuery(v); if (state.selectedPlayer) renderDetail(state.selectedPlayer) })

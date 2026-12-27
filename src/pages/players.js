@@ -161,9 +161,6 @@ export function renderDetail(player, { keepPlace = false } = {}) {
   text('playerStatUnsleevd', allPlayerCards.filter(isWanted).length)
   text('playerStatGraded', ownedCards.filter(isGraded).length)
   text('playerStatValue', values.length ? shortMoney(values.reduce((sum, v) => sum + v, 0)) : '–')
-  const years = allPlayerCards.map(c => parseInt(c.Year)).filter(Boolean)
-  const from = Math.min(...years), to = Math.max(...years)
-  text('playerSpan', [player.Sport, years.length && (from === to ? from : `${from}–${to}`)].filter(Boolean).join(' · '))
 
   if (!cards.length) {
     const hasFilters = state.showGradedOnly || state.showWishlistOnly || state.showFavoriteOnly ||

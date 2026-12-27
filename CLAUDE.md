@@ -121,7 +121,7 @@ transition: box-shadow 0.25s cubic-bezier(0.2,0,0,1), transform 0.25s cubic-bezi
 
 **Player tiles:** `aspect-ratio: 3/4`, `object-fit: cover` — always fills the tile edge-to-edge (cropping top/bottom for portrait images, left/right for landscape) so every tile image matches the nameplate's width. The purple count (`.tile-count`) is a small upright tile overlapping the picture's corner.
 
-**Player page top:** the banner (or the player's picture if there is none) edge to edge with the name over its foot (`#playerTitle`), then sleevd / unsleevd / graded / value in `#playerStats`. Keep everything else off the banner. On phones the banner runs up behind the status bar: `initStatusBar()` in `layout.js` sets `data-banner-top` on `<body>` while it's there (clears `#status-bar-fill`, dark `theme-color` for white icons), and `--bar` on the list keeps sticky parts below it.
+**Player page top:** the banner (or the player's picture if there is none) edge to edge with the name over its foot (`#playerTitle`) and Back, Edit and Profile in its top corners, then sleevd / unsleevd / graded / value on one line in `#playerStats`, then `#detailBar`: search and filters in one row (search is a round button that opens over the chips, and shares the row with them while it holds text; CSS only). Keep it short, so the cards start above the middle of a phone. Keep everything else off the banner. On phones the banner runs up behind the status bar: `initStatusBar()` in `layout.js` sets `data-banner-top` on `<body>` while it's there (clears `#status-bar-fill`, dark `theme-color` for white icons), and `--bar` on the list keeps sticky parts below it.
 
 ---
 

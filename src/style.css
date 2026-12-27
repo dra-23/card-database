@@ -404,7 +404,7 @@ a.cf2-chip { display: inline-flex; align-items: center; text-decoration: none; }
    together, and a header still below the top (under a player's banner) just
    scrolls on with the page. A transform would pull it out of its place. */
 .scroll-body { --head-h: 56px; --dock: calc(var(--head-h) + var(--bar)); --bar: 0px; scroll-padding-top: var(--bar); }
-#detailScrollBody     { --head-h: 106px; } /* search 62 + chips 44 */
+#detailScrollBody     { --head-h: 60px; }  /* search and chips in one row */
 #collectionScrollBody { --head-h: 162px; } /* title 56 + search 62 + chips 44 */
 #gradedScrollBody     { --head-h: 118px; } /* title 56 + search 62 */
 .page-head { position: sticky; top: calc(var(--dock) - var(--head-h)); z-index: 20; background: var(--md-surface-1); transition: top 0.3s cubic-bezier(0.05, 0.7, 0.1, 1); }
@@ -424,24 +424,39 @@ a.cf2-chip { display: inline-flex; align-items: center; text-decoration: none; }
 #playerBanner { display: block; width: 100%; height: 100%; object-fit: cover; object-position: 50% 25%; }
 #playerBanner[hidden] { display: none; }
 /* Only as much shade as the words need */
-#playerTitle { position: absolute; inset: auto 0 0; padding: 48px 20px 14px; background: linear-gradient(transparent, rgba(10,11,20,0.55) 45%, rgba(10,11,20,0.85)); color: #fff; pointer-events: none; }
+#playerTitle { position: absolute; inset: auto 0 0; padding: 40px 20px 14px; background: linear-gradient(transparent, rgba(10,11,20,0.55) 45%, rgba(10,11,20,0.85)); color: #fff; pointer-events: none; }
 #playerName { margin: 0; font: 700 clamp(26px, 8vw, 32px)/1.1 'Google Sans Display'; overflow-wrap: break-word; }
-#playerSpan { min-height: 21px; margin-top: 2px; font-size: 15px; line-height: 1.4; }
 #playerBannerSection .top-bar-icon-btn { position: absolute; top: 12px; right: 12px; background: rgba(0,0,0,0.36); color: #fff; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
 #playerBannerSection #editPlayerBtn { right: 60px; }
+#playerBannerSection #playerBackBtn { right: auto; left: 12px; }
 /* Phones: the banner runs up behind the status bar. --bar is the part of the
    list under that bar, so what sticks stops below it. The bar's own color
    comes back when the player's name reaches it: initStatusBar() in layout.js */
 @media (max-width: 839px) {
   #detail-view { padding-top: 0; }
   #detailScrollBody { --bar: env(safe-area-inset-top); }
-  #playerBannerSection { height: calc(clamp(140px, 32dvh, 320px) + env(safe-area-inset-top)); }
+  #playerBannerSection { height: calc(clamp(130px, 23dvh, 240px) + env(safe-area-inset-top)); }
   #playerBannerSection::after { content: ''; position: absolute; inset: 0 0 auto; height: calc(env(safe-area-inset-top) * 1.6); background: linear-gradient(rgba(10,11,20,0.62), rgba(10,11,20,0.38) 55%, transparent); pointer-events: none; }
   #playerBannerSection .top-bar-icon-btn { top: calc(env(safe-area-inset-top) + 12px); z-index: 1; }
 }
-#playerStats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 3px; padding: 3px 0; }
-#playerStats div { padding: 10px 2px; border-radius: 6px; background: var(--md-surface-2); text-align: center; font-size: 13px; color: var(--md-on-surface-variant); }
-#playerStats b { display: block; font: 700 23px/1.15 'Google Sans Display'; color: var(--md-on-surface); }
+#detailHero { container-type: inline-size; } /* the counts' text fits the column */
+#playerStats { display: grid; grid-template-columns: repeat(4, auto); gap: 3px; padding: 3px 0; }
+#playerStats div { display: flex; justify-content: center; align-items: baseline; gap: min(5px, 1.2cqi); padding: 7px min(4px, 1cqi); border-radius: 6px; background: var(--md-surface-2); font-size: min(13px, 3.1cqi); white-space: nowrap; color: var(--md-on-surface-variant); }
+#playerStats b { font: 700 min(17px, 4.1cqi)/1.3 'Google Sans Display'; color: var(--md-on-surface); }
+
+/* Search and filters share a row. Search is a round button; tapped, it takes
+   the row. With something typed it stays open beside the chips. */
+#detailBar { display: flex; align-items: center; height: var(--head-h); padding-left: 16px; }
+#detailBar .search-wrap { flex: 0 1 44px; min-width: 44px; transition: flex-basis 0.25s cubic-bezier(0.05, 0.7, 0.1, 1); }
+#detailBar .search-wrap .material-symbols-outlined:first-child { position: absolute; left: 11px; font-size: 22px; pointer-events: none; }
+#detailBar .search-input-expressive { height: 44px; padding-left: 42px; }
+#detailBar .filter-chips { flex: 1 1 0; min-width: 24px; height: 100%; padding: 0 16px 0 8px; }
+#detailBar .search-wrap:has(:placeholder-shown):not(:focus-within) input { padding: 0; cursor: pointer; }
+#detailBar .search-wrap:has(:placeholder-shown):not(:focus-within) input::placeholder { opacity: 0; }
+#detailBar .search-wrap:not(:has(:placeholder-shown)) { flex-basis: 46%; }
+#detailBar .search-wrap:focus-within { flex-basis: 100%; }
+#detailBar .search-wrap:focus-within .search-clear-btn { display: flex; }
+#detailBar .search-wrap:focus-within + .filter-chips { visibility: hidden; }
 
 /* ================================================================
    NAVIGATION RAIL (from 840px)
@@ -486,8 +501,6 @@ a.cf2-chip { display: inline-flex; align-items: center; text-decoration: none; }
 .total-count-words { font-size: 14px; font-weight: 700; padding: 7px 12px; white-space: nowrap; }
 @media (max-width: 359px) { .total-count-words { font-size: 12px; padding: 6px 9px; margin-right: 0; } .brand:has(+ .total-count-words) { font-size: 23px; } }
 
-.detail-search-back-btn { width: 48px; height: 48px; border-radius: 24px; border: none; background: var(--md-surface-2); color: var(--md-on-surface); display: flex; align-items: center; justify-content: center; cursor: pointer; flex-shrink: 0; }
-.detail-search-back-btn:active { background: var(--md-surface-1); }
 /* ================================================================
    PLAYER GRID
    ================================================================ */
