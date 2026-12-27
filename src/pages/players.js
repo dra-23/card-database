@@ -2,6 +2,7 @@ import * as state from '../state.js'
 import { photo, isOwned, isWanted, matchesSearch, compareText, compareNumber, escapeAttr, emptyStateHTML, clearLabel } from '../utils.js'
 import { go } from '../router.js'
 import { handleCardTap } from '../components/card-detail.js'
+import { savedMarketValue } from '../services/market-value.js'
 import { cardRowHTML } from '../components/card-row.js'
 import { createGrid, createCardList } from '../list.js'
 
@@ -11,24 +12,31 @@ const list = createCardList('cardList', 'detailScrollBody', {
 })
 const showTiles = createGrid('playerGrid', buildTile, (el, p) => el.classList.toggle('tile-selected', p.id === state.selectedPlayer?.id))
 
+const isGraded = c => !!c['Grading Company'] && c['Grading Company'] !== 'Raw'
+// Four counts share a line, so big amounts are shortened: $950, $4,210, $12.4K
+const shortMoney = n => '$' + (n < 10_000 ? Math.round(n).toLocaleString() : n.toLocaleString('en-US', { notation: 'compact', maximumFractionDigits: 1 }))
+
 export function renderGallery() {
-  const owned = new Map()
-  state.ALL_CARDS.forEach(c => { if (isOwned(c)) owned.set(c.Player, (owned.get(c.Player) || 0) + 1) })
+  const owned = new Map(), graded = new Map()
+  const add = (map, id) => map.set(id, (map.get(id) || 0) + 1)
+  state.ALL_CARDS.filter(isOwned).forEach(c => { add(owned, c.Player); if (isGraded(c)) add(graded, c.Player) })
   const count = p => owned.get(p.id) || 0
   showTiles([...state.ALL_PLAYERS]
     .sort((a, b) => count(b) - count(a) || compareText(a.id, b.id))
-    .map(p => ({ item: p, extra: String(count(p)) })))
+    .map(p => ({ item: p, extra: `${count(p)}|${graded.get(p.id) || 0}` })))
 }
 
-function buildTile(p, owned) {
+function buildTile(p, counts) {
+  const [owned, graded] = counts.split('|')
   return `<div class="player-tile" data-player-id="${escapeAttr(p.id)}">
     <img class="tile-img" src="${photo(p['Main Image'])}" alt="${escapeAttr(p.Player || p.id)}" decoding="async">
     <button class="tile-edit-btn" data-edit-player="${escapeAttr(p.id)}" aria-label="Edit player">
       <span class="material-symbols-outlined">edit</span>
     </button>
     <div class="tile-text-bar">
+      <div class="tile-count" role="img" aria-label="${owned} owned">${owned}</div>
       <div class="tile-title">${p.Player || p.id}</div>
-      <div class="tile-subtitle">${owned} owned</div>
+      <div class="tile-subtitle">${graded} graded</div>
     </div>
   </div>`
 }
@@ -88,10 +96,11 @@ export function paintPlayerHeader(player) {
   const name = player.Player || player.id
   document.getElementById('playerName').innerText = name
   document.getElementById('cardSearchInput').placeholder = `Search ${name} Cards...`
-  const banner = photo(player['Banner_Image'], 'large'), thumb = photo(player['Main Image'])
-  const set = (id, src) => { const el = document.getElementById(id); if (el.getAttribute('src') !== src) el.src = src }
-  set('playerBanner', banner)
-  set('playerThumb', thumb)
+  // No banner yet: the player's picture stands in
+  const src = photo(player['Banner_Image'], 'large') || photo(player['Main Image'], 'large')
+  const banner = document.getElementById('playerBanner')
+  banner.hidden = !src
+  if (src && banner.getAttribute('src') !== src) banner.src = src
   document.getElementById('editPlayerBtn').onclick = () => window._openPlayerEditMenu?.(player.id)
 }
 
@@ -115,7 +124,6 @@ export function renderDetail(player, { keepPlace = false } = {}) {
   if (!player) return
   const allPlayerCards = state.ALL_CARDS.filter(c => c.Player === player.id)
   const ownedCards   = allPlayerCards.filter(c => isOwned(c))
-  const gradedCards  = allPlayerCards.filter(c => c['Grading Company'] && c['Grading Company'] !== 'Raw')
 
   let cards = [...allPlayerCards].sort((a, b) => {
       const yA = a.Year?.toString() || '', yB = b.Year?.toString() || ''
@@ -128,7 +136,7 @@ export function renderDetail(player, { keepPlace = false } = {}) {
   if (state.cardSearchQuery) {
     cards = cards.filter(c => matchesSearch(c, state.cardSearchQuery))
   }
-  if (state.showGradedOnly)   cards = cards.filter(c => c['Grading Company'] && c['Grading Company'] !== 'Raw')
+  if (state.showGradedOnly)   cards = cards.filter(isGraded)
   if (state.showWishlistOnly) cards = cards.filter(isWanted)
   if (state.showFavoriteOnly) cards = cards.filter(c => c.Favorite === true || c.Favorite === 'true')
   const flag = v => v === true || v === 'true'
@@ -146,13 +154,16 @@ export function renderDetail(player, { keepPlace = false } = {}) {
     groups.get(key).push(c)
   })
 
-  // Counts under the name
-  const ps = document.getElementById('detailPillSleevd')
-  const pu = document.getElementById('detailPillUnsleevd')
-  const pg = document.getElementById('detailPillGraded')
-  if (ps) ps.textContent = ownedCards.length
-  if (pu) pu.textContent = allPlayerCards.filter(isWanted).length
-  if (pg) pg.textContent = gradedCards.length
+  // Under the banner: the cards you have, and the ones you want
+  const text = (id, t) => { document.getElementById(id).textContent = t }
+  const values = ownedCards.map(savedMarketValue).filter(v => v != null)
+  text('playerStatSleevd', ownedCards.length)
+  text('playerStatUnsleevd', allPlayerCards.filter(isWanted).length)
+  text('playerStatGraded', ownedCards.filter(isGraded).length)
+  text('playerStatValue', values.length ? shortMoney(values.reduce((sum, v) => sum + v, 0)) : '–')
+  const years = allPlayerCards.map(c => parseInt(c.Year)).filter(Boolean)
+  const from = Math.min(...years), to = Math.max(...years)
+  text('playerSpan', [player.Sport, years.length && (from === to ? from : `${from}–${to}`)].filter(Boolean).join(' · '))
 
   if (!cards.length) {
     const hasFilters = state.showGradedOnly || state.showWishlistOnly || state.showFavoriteOnly ||

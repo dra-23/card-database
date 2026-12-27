@@ -415,9 +415,19 @@ a.cf2-chip { display: inline-flex; align-items: center; text-decoration: none; }
   :is(#collectionScrollBody, #gradedScrollBody) .top-bar { display: none; }
 }
 
-/* Player page banner, photo, name and counts */
-#playerBannerSection { height: clamp(84px, 20dvh, 160px); position: relative; background: var(--md-surface-1); }
-#playerThumbSection { margin-top: -50px; padding: 0 20px 12px; position: relative; display: flex; align-items: flex-end; gap: 16px; }
+/* Player page: the banner with the name over its foot, then the counts */
+#playerBannerSection { height: clamp(140px, 32dvh, 320px); position: relative; background: color-mix(in srgb, var(--md-accent) 70%, #000); }
+#playerBanner { display: block; width: 100%; height: 100%; object-fit: cover; object-position: 50% 25%; }
+#playerBanner[hidden] { display: none; }
+/* Only as much shade as the words need */
+#playerTitle { position: absolute; inset: auto 0 0; padding: 48px 20px 14px; background: linear-gradient(transparent, rgba(10,11,20,0.55) 45%, rgba(10,11,20,0.85)); color: #fff; pointer-events: none; }
+#playerName { margin: 0; font: 700 clamp(26px, 8vw, 32px)/1.1 'Google Sans Display'; overflow-wrap: break-word; }
+#playerSpan { min-height: 21px; margin-top: 2px; font-size: 15px; line-height: 1.4; }
+#playerBannerSection .top-bar-icon-btn { position: absolute; top: calc(env(safe-area-inset-top) + 12px); right: 12px; background: rgba(0,0,0,0.36); color: #fff; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
+#playerBannerSection #editPlayerBtn { right: 60px; }
+#playerStats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 3px; padding: 3px 0; }
+#playerStats div { padding: 10px 2px; border-radius: 6px; background: var(--md-surface-2); text-align: center; font-size: 13px; color: var(--md-on-surface-variant); }
+#playerStats b { display: block; font: 700 23px/1.15 'Google Sans Display'; color: var(--md-on-surface); }
 
 /* ================================================================
    NAVIGATION RAIL (from 840px)
@@ -461,9 +471,6 @@ a.cf2-chip { display: inline-flex; align-items: center; text-decoration: none; }
 .total-count-pill { background: var(--md-surface-2); padding: 6px 16px; border-radius: 50px; font-size: 17px; font-weight: 800; color: var(--md-on-surface); margin-right: 8px; }
 .total-count-words { font-size: 14px; font-weight: 700; padding: 7px 12px; white-space: nowrap; }
 @media (max-width: 359px) { .total-count-words { font-size: 12px; padding: 6px 9px; margin-right: 0; } .brand:has(+ .total-count-words) { font-size: 23px; } }
-.player-stat-pill { display: flex; flex-wrap: wrap; align-items: center; gap: 0 5px; background: var(--md-surface-2); padding: 5px 14px; border-radius: 50px; font-size: 15px; font-weight: 600; color: var(--md-on-surface); white-space: nowrap; }
-.stat-pill-label { font-weight: 500; color: var(--md-on-surface-variant); }
-.stat-pill-sep { opacity: 0.3; margin: 0 2px; }
 
 .detail-search-back-btn { width: 48px; height: 48px; border-radius: 24px; border: none; background: var(--md-surface-2); color: var(--md-on-surface); display: flex; align-items: center; justify-content: center; cursor: pointer; flex-shrink: 0; }
 .detail-search-back-btn:active { background: var(--md-surface-1); }
@@ -471,14 +478,18 @@ a.cf2-chip { display: inline-flex; align-items: center; text-decoration: none; }
    PLAYER GRID
    ================================================================ */
 .player-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 12px; padding: 12px; }
-.player-tile { display: flex; flex-direction: column; border-radius: 20px; overflow: hidden; background: var(--md-surface-2); cursor: pointer;
+@media (max-width: 359px) { .player-grid { grid-template-columns: 1fr 1fr; } }
+.player-tile { display: flex; flex-direction: column; gap: 3px; border-radius: 26px; overflow: hidden; cursor: pointer;
   box-shadow: 0 3px 6px rgba(0,0,0,0.16), 0 10px 26px rgba(0,0,0,0.14);
   transition: box-shadow 0.25s cubic-bezier(0.2,0,0,1), transform 0.25s cubic-bezier(0.2,0,0,1); }
 .player-tile:active { transform: scale(0.95); box-shadow: 0 1px 2px rgba(0,0,0,0.10); transition: transform 0.1s ease, box-shadow 0.1s ease; }
-.tile-img { width: 100%; aspect-ratio: 3/4; object-fit: cover; display: block; flex-shrink: 0; background: var(--md-surface-1); }
-.tile-text-bar { padding: 10px 14px 14px; background: var(--md-surface-2); color: var(--md-on-surface); border-top: 1.5px solid rgba(0,0,0,0.06); }
+.tile-img { width: 100%; aspect-ratio: 3/4; border-radius: 6px; object-fit: cover; display: block; flex-shrink: 0; background: var(--md-surface-1); }
+.tile-text-bar { position: relative; flex: 1; padding: 11px 14px 14px; border-radius: 6px; background: var(--md-surface-2); color: var(--md-on-surface); }
+/* How many you own: a small tile, upright like the picture
+   it sits on. It dips into the plate only as far as the name allows */
+.tile-count { position: absolute; right: 12px; bottom: calc(100% - 7px); display: grid; place-items: center; box-sizing: border-box; min-width: 37px; height: 49px; padding: 0 7px; border-radius: 10px; background: color-mix(in srgb, var(--md-accent) 88%, #000); color: #fff; font: 700 19px/1 'Google Sans Display'; box-shadow: 0 0 0 3px var(--md-surface-2); }
 .tile-title { font-weight: 700; font-size: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.tile-subtitle { font-size: 15px; color: var(--md-on-surface-variant); margin-top: 2px; }
+.tile-subtitle { font-size: 14px; color: var(--md-on-surface-variant); margin-top: 1px; }
 
 /* ================================================================
    WIDE FAB
@@ -714,7 +725,6 @@ a.cf2-chip { display: inline-flex; align-items: center; text-decoration: none; }
 /* ================================================================
    YEAR GROUP HEADERS
    ================================================================ */
-#playerDetailPill { display: block; }
 .year-group-header { padding: 0 20px; height: var(--coll-h1); font-family: 'Google Sans Display'; font-size: 22px; font-weight: 700; color: var(--md-on-surface); position: sticky; top: var(--dock); background: var(--md-surface); z-index: 10; display: flex; align-items: center; justify-content: space-between; overflow: hidden; transition: top 0.3s cubic-bezier(0.05, 0.7, 0.1, 1); }
 .year-group-key { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-right: 8px; }
 .year-group-header .year-count { padding: 4px 11px; border-radius: 99px; background: var(--md-surface-2); font: 700 14px/1.3 'Google Sans'; color: var(--md-on-surface-variant); flex-shrink: 0; }
@@ -1349,10 +1359,8 @@ a.cf2-chip { display: inline-flex; align-items: center; text-decoration: none; }
 [data-theme="dark"] .card-row-menu-btn:active,
 [data-theme="dark"] .search-clear-btn:active { background: rgba(255,255,255,0.14); }
 [data-theme="dark"] .nav-indicator { background: rgba(255,255,255,0.12); }
-[data-theme="dark"] .player-stat-pill,
 [data-theme="dark"] .total-count-pill { background: var(--md-surface-2); }
 [data-theme="dark"] .player-tile { box-shadow: 0 3px 8px rgba(0,0,0,0.55), 0 12px 30px rgba(0,0,0,0.45); }
-[data-theme="dark"] .tile-text-bar { border-top-color: rgba(255,255,255,0.06); }
 
 /* ================================================================
    THEME SEGMENTED CONTROL (Settings / Profile page)
