@@ -637,7 +637,7 @@ async function everyday() {
   await setCard({ 'Grading Company': 'Raw', Grade: '', PSACert: '', Manufacturer: '', Notes: '', PSAPop: null, PSAPopHigher: null })
 
   // TCDB: a search for the card, and pasting the link found
-  const tcdb = await page.evaluate(() => { const a = document.querySelector('#card-panel [data-tcdb]'); return [a.textContent.trim(), new URL(a.href).searchParams.get('q')] })
+  const tcdb = await page.evaluate(() => { const a = document.querySelector('#card-panel [data-link="tcdb"]'); return [a.textContent.trim(), new URL(a.href).searchParams.get('q')] })
   check('tcdb: a card without a link has a search', tcdb.join('|') === 'Find on TCDB|site:tcdb.com 1986 Bowman #1 Player Number 7', tcdb)
   await page.tap('#card-panel [data-card-edit]'); await still(page)
   await page.fill('#f_manufacturer', 'Topps'); await wait(page, 50)
@@ -648,7 +648,7 @@ async function everyday() {
   const link = 'https://www.tcdb.com/ViewCard.cfm/sid/1/cid/2/1986-Bowman-1'
   check('tcdb: the link is filled in, and the offer goes', await paste(link) === link && !await page.isVisible('#f_tcdb'))
   await page.tap('#btnSaveCard'); await eventually(async () => (await look(page)).sheet, x => !x)
-  const saved = await page.evaluate(() => { const a = document.querySelector('#card-panel [data-tcdb]'); return [a.textContent.trim(), a.href] })
+  const saved = await page.evaluate(() => { const a = document.querySelector('#card-panel [data-link="tcdb"]'); return [a.textContent.trim(), a.href] })
   check('tcdb: the card links to it', saved.join() === 'TCDB,' + link, saved)
 
   // Recently added

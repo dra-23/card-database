@@ -136,7 +136,7 @@ export function buildCardDetailHTML(card, ctx) {
               `<div class="cd2-subgrade"><span class="cd2-subgrade-val">${escapeAttr(v || '—')}</span><span class="cd2-subgrade-lbl">${l}</span></div>`).join('')}
           </div>` : ''
   const gradeLinks = [
-    registryUrl && `<a href="${registryUrl}" target="_blank" rel="noopener" class="cd2-card-action">View cert ${ICON_ARROW}</a>`,
+    registryUrl && `<a href="${registryUrl}" target="_blank" rel="noopener" class="cd2-card-action" data-link="${escapeAttr(co)}">View cert ${ICON_ARROW}</a>`,
     (!hasPSA || card.PSAPop == null) && `<button type="button" class="cd2-card-action" data-psa-edit="${escapeAttr(card.id)}">${hasPSA ? 'Get pop report' : 'Add cert or scan the slab'}</button>`,
   ].filter(Boolean).join('')
 
@@ -296,8 +296,8 @@ export function buildCardDetailHTML(card, ctx) {
       </div>
       ${facts(stats)}
       <div class="cd2-links">
-        <a href="${ebayUrl}" target="_blank" rel="noopener" class="cd2-card-action">eBay Sold ${ICON_ARROW}</a>
-        ${tcdbUrl ? `<a href="${tcdbUrl}" target="_blank" rel="noopener" class="cd2-card-action" data-tcdb>${url ? 'TCDB' : 'Find on TCDB'} ${ICON_ARROW}</a>` : ''}
+        <a href="${ebayUrl}" target="_blank" rel="noopener" class="cd2-card-action" data-link="ebay">eBay Sold ${ICON_ARROW}</a>
+        ${tcdbUrl ? `<a href="${tcdbUrl}" target="_blank" rel="noopener" class="cd2-card-action" data-link="tcdb">${url ? 'TCDB' : 'Find on TCDB'} ${ICON_ARROW}</a>` : ''}
       </div>
       ${notesSection}
     </section>
@@ -469,7 +469,15 @@ export function renderCardPanelInto(panelEl, cardId, ctx, { keepScroll = false }
   const scrollers = [panelEl, panelEl.parentElement].filter(Boolean)
   const saved = keepScroll ? scrollers.map(el => el.scrollTop) : null
   const stripAt = keepScroll && panelEl.querySelector('.set-strip')?.scrollLeft
+  const on = () => [...panelEl.querySelectorAll('.cd2-qa-btn')].map(b => b.classList.contains('active'))
+  const wasOn = keepScroll ? on() : []
   panelEl.innerHTML = buildCardDetailHTML(card, ctx)
+  // Sleevd or Favorite just changed: spring into the new shape
+  if (wasOn.length && !matchMedia('(prefers-reduced-motion: reduce)').matches) on().forEach((now, i) => {
+    if (now !== wasOn[i]) panelEl.querySelectorAll('.cd2-qa-btn')[i].animate(
+      [{ transform: 'scale(0.86)', borderRadius: now ? '16px' : '32px' }, {}],
+      { duration: 420, easing: 'cubic-bezier(0.34, 1.56, 0.64, 1)' })
+  })
   if (stripAt) panelEl.querySelector('.set-strip')?.scrollTo(stripAt, 0)
   if (saved) {
     const restore = () => scrollers.forEach((el, i) => { el.scrollTop = saved[i] })
