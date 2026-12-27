@@ -36,41 +36,66 @@ function _set(next, info) {
   _onRoute(next, prev, info)
 }
 
-/** Go to { tab, player?, card? }. Moving sideways at the same depth (card to
- *  card, player to player) replaces the entry, so Back closes rather than
- *  stepping through everything you looked at. */
-export function go(to) {
-  const next = { tab: to.tab, player: to.player || null, card: to.card || null }
-  const url = format(next)
-  if (url === format(route)) return
+// ── What Back does ─────────────────────────────────────────────────────────
+// Back goes up a level, not through everything you looked at:
+//   card → its list,  player → all players,  another page → Players,  Players → out
+// Each history entry keeps the addresses under it in `up`, so the browser's
+// history can be kept in that shape: _move() steps back to where the old and
+// the new path part, and writes the rest from there.
+const HOME = '#/players'
+const _up = () => history.state?.up || []
+
+/** The addresses from the bottom up to `next`, itself included */
+function _pathTo(next, link) {
+  const here = [..._up(), format(route)], url = format(next)
+  // Followed from Profile: Back returns there
+  if (link) return [...here, url]
+  if (next.tab === route.tab && next.card && route.card && next.player === route.player) return [...here.slice(0, -1), url]
+
+  // What this page was opened over: nothing, Players, or Profile as well
+  let under = []
+  if (next.tab === route.tab) {
+    under = here
+    while (under.length && parse(under.at(-1)).tab === next.tab) under = under.slice(0, -1)
+  }
+  if (url === HOME) return [HOME]
+  if (!under.length) under = [HOME]
+  return [...under, ...(next.card ? [format({ ...next, card: null })] : []), url]
+}
+
+function _move(path, next, info) {
+  const here = [..._up(), format(route)]
+  let same = 0
+  while (same < here.length && same < path.length && here[same] === path[same]) same++
+  const at = here.length - 1 + (_guarded() ? 1 : 0) // an open overlay has an entry too
+  const first = Math.min(same, path.length - 1)
+  const write = () => path.slice(first).forEach((url, i) => {
+    const entry = { v: 'route', up: path.slice(0, first + i) }
+    if (!i && first <= at) history.replaceState(entry, '', url)
+    else history.pushState(entry, '', url)
+  })
+  first < at ? _stepBack(at - first, write) : write()
+  _set(next, info)
+}
+
+/** Go to { tab, player?, card? }. `link`: something on the page led there, so
+ *  Back should return to the page. That is what anything tapped on Profile
+ *  does; the nav buttons pass false. */
+export function go(to, { link } = {}) {
   _whenSettled(() => {
-    const sideways = next.tab === route.tab &&
-      ((next.card && route.card && next.player === route.player) ||
-       (next.player && route.player && next.player !== route.player))
-    if (sideways)       history.replaceState({ ...history.state, v: 'route' }, '', url)
-    // An overlay's own entry becomes the new page's entry
-    else if (_guarded()) history.replaceState({ v: 'route', from: format(route) }, '', url)
-    else                history.pushState({ v: 'route', from: format(route) }, '', url)
-    _set(next, { pop: false })
+    const next = { tab: to.tab, player: to.player || null, card: to.card || null }
+    if (format(next) === format(route)) return
+    _move(_pathTo(next, link ?? route.tab === 'stats'), next, { pop: false })
   })
 }
 
-/** Close the current card, or else the current player. Steps back when we got
- *  here from inside the app; after a refresh or a link there may be nothing of
- *  ours behind us, so go to the parent instead. */
+/** Close the current card, or else the current player: the same as Back, or
+ *  the page above when a shared link opened it with nothing underneath */
 export function closeLayer() {
   if (_stepping || (!route.card && !route.player)) return
-  const from = history.state?.from && parse(history.state.from)
-  // Behind a player there can be another player (switched with a card open):
-  // closing means the gallery, not that one
-  if (from && (route.card || !from.player)) {
-    _stepping = true
-    history.back()
-    return
-  }
-  const next = route.card ? { ...route, card: null } : { ...route, player: null }
-  history.replaceState(history.state, '', format(next))
-  _set(next, { pop: false })
+  const up = _up()
+  if (up.length) return _move(up, parse(up.at(-1)), { pop: true })
+  go(route.card ? { ...route, card: null } : { ...route, player: null })
 }
 
 // ── Overlays ───────────────────────────────────────────────────────────────
@@ -82,6 +107,17 @@ export function closeLayer() {
 const _overlays = []   // { el, close }, bottom to top
 let _stepping = false  // a history.back() of ours hasn't landed yet
 let _queue = []
+let _landed = null     // what to do once it has
+let _landing = null    // which one, for the timer below
+
+function _stepBack(n, then = null) {
+  _stepping = true
+  _landed = then
+  history.go(-n)
+  // Nothing to step back to (it can't happen, but nothing would move again)
+  const mine = _landing = {}
+  setTimeout(() => { if (_stepping && _landing === mine) _onPop() }, 1000)
+}
 
 const _isOpen = o => o.el.classList.contains('open')
 const _guarded = () => history.state?.v === 'overlay'
@@ -101,8 +137,7 @@ function _syncOverlays() {
     if (overlayOpen() && !_guarded()) {
       history.pushState({ ...history.state, v: 'overlay' }, '')
     } else if (!overlayOpen() && _guarded()) {
-      _stepping = true
-      history.back()
+      _stepBack(1)
     }
   })
 }
@@ -117,6 +152,8 @@ export function registerOverlay(id, close) {
 function _onPop() {
   const ours = _stepping
   _stepping = false
+  _landed?.()
+  _landed = null
   // Back pressed with something on top: that press closes it
   if (!ours && overlayOpen()) closeTopOverlay()
   const next = parse(location.hash)
@@ -128,7 +165,7 @@ function _onPop() {
 export function initRouter(onRoute) {
   _onRoute = onRoute
   // Refreshed with an overlay open: the overlay is gone, its entry isn't
-  if (_guarded()) history.replaceState({ ...history.state, v: 'route' }, '')
   addEventListener('popstate', _onPop)
+  if (_guarded()) _stepBack(1)
   _onRoute(route, { tab: null, player: null, card: null }, { pop: true })
 }

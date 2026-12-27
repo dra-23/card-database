@@ -128,7 +128,7 @@ async function phone() {
   await swipe(page, 330, 600, 60, 600); s = await look(page)
   check('phone: swipe to Collection', s.collection === 390 && s.hash === '#/collection', s)
   await page.evaluate(() => { document.getElementById('collectionScrollBody').scrollTop = 900 }); await wait(page)
-  await page.tap('#nav-graded'); await wait(page); await page.goBack(); await wait(page)
+  await page.tap('#nav-graded'); await wait(page); await page.dispatchEvent('#nav-collection', 'click'); await wait(page)
   const top = await page.evaluate(() => document.getElementById('collectionScrollBody').scrollTop)
   check('phone: Collection keeps its scroll position', top > 850, top)
   await page.tap('#nav-fab'); await wait(page); s = await look(page)
@@ -137,6 +137,54 @@ async function phone() {
   check('phone: manual entry opens the form', s.sheet === 'cardFormSheet', s)
   await page.goBack(); await wait(page); s = await look(page)
   check('phone: Back closes only the form', !s.sheet && !s.scrim && s.collection === 390, s)
+  return page
+}
+
+// Back goes up a level, whatever was visited on the way
+async function back() {
+  const page = await open(390, 844)
+  const at = () => page.evaluate(() => location.hash.slice(2) + (document.querySelector('.sheet.open, #settings-page.open') ? '+' : ''))
+  const depth = () => page.evaluate(() => (history.state?.up || []).length)
+  const steps = async () => { const seen = []; for (let i = 0; i < 9; i++) { seen.push(await at()); if (!await depth()) break; await page.goBack(); await wait(page, 450) } return seen.join(' ') }
+  // Pressed directly: without the icon font the icons are words, over their neighbours
+  const tap = async sel => { await page.locator(sel).first().dispatchEvent('click'); await wait(page, 500) }
+  const start = await page.evaluate(() => history.length)
+
+  for (const n of ['collection', 'graded', 'players', 'graded', 'collection', 'graded']) await tap('#nav-' + n)
+  let s = await steps()
+  check('back: any page, then Players', s === 'graded players', s)
+  const grown = await page.evaluate(() => history.length) - start
+  check('back: looking around adds one step', grown === 1, grown)
+
+  await tap('#nav-collection'); await tap('#collectionList .card-item'); s = await steps()
+  check('back: a card, its list, Players', /^collection\/c\d+ collection players$/.test(s), s)
+
+  await tap('.player-tile[data-player-id="Player 11"]'); await tap('#cardList .card-item')
+  await page.evaluate(() => window._navigateCard('next')); await wait(page, 500); s = await steps()
+  check('back: a card, the player, all players', /^players\/Player%2011\/c\d+ players\/Player%2011 players$/.test(s), s)
+
+  await tap('#nav-collection'); await tap('#collection-view [data-page=stats]'); s = await steps()
+  check('back: Profile, then Players', s === 'profile players', s)
+
+  await tap('#nav-collection'); await tap('#collection-view [data-page=stats]'); await tap('[data-st-pick^="decade:"]'); await tap('#collectionList .card-item'); s = await steps()
+  check('back: what Profile opened returns to Profile', /^collection\/c\d+ collection profile players$/.test(s), s)
+  await tap('#collection-view [data-page=stats], #gallery-view [data-page=stats]'); await tap('[data-st-player]'); await tap('#cardList .card-item'); s = await steps()
+  check('back: a player opened from Profile too', /^players\/[^/]+\/c\d+ players\/[^/ ]+ profile players$/.test(s), s)
+  await tap('#gallery-view [data-page=stats]'); await tap('[data-st-pick^="decade:"]'); await tap('#nav-graded'); s = await steps()
+  check('back: moving on with the nav lets go of Profile', s === 'graded players', s)
+
+  // An open sheet, a refresh with one open, then on to another page
+  await tap('#nav-collection'); await tap('#nav-fab'); const open1 = await at()
+  await page.reload(); await page.waitForSelector('#collectionList .card-item:not(.skel-row)'); await wait(page, 500); const open2 = await at()
+  await tap('#nav-graded'); s = [open1, open2, await steps()].join(' ')
+  check('back: a sheet, and a refresh behind it', s === 'collection+ collection graded players', s)
+
+  // Opened from a link, with nothing underneath
+  const linked = await open(390, 844, '#/collection/c280')
+  await linked.evaluate(() => document.getElementById('card-scrim').click()); await wait(linked, 500)
+  const l = [await linked.evaluate(() => location.hash)]; await linked.goBack(); await wait(linked, 500); l.push(await linked.evaluate(() => location.hash))
+  check('back: a linked card closes to its list, then Players', l.join() === '#/collection,#/players', l)
+  await linked.context().close()
   return page
 }
 
@@ -746,7 +794,7 @@ async function everyday() {
   return page
 }
 
-const tests = [everyday, profile, saving, fold, adding, longLists, newVersion, offline, interruptedUpload, ...SIZES.map(z => Object.defineProperty(layout(z), 'name', { value: 'size ' + z.join('x') }))]
+const tests = [everyday, back, profile, saving, fold, adding, longLists, newVersion, offline, interruptedUpload, ...SIZES.map(z => Object.defineProperty(layout(z), 'name', { value: 'size ' + z.join('x') }))]
 async function run(t) {
   try {
     const page = await t()

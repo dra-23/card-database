@@ -53,7 +53,7 @@ export function initStatusBar() {
   new MutationObserver(_paintBar).observe(settings, { attributes: true, attributeFilter: ['class'] })
 }
 
-export function switchPage(page) { go({ tab: page }) }
+export function switchPage(page, opts) { go({ tab: page }, opts) }
 
 // ── Page swipe (phones) ────────────────────────────────────────────────────
 // Drag sideways to change page. The finger's distance goes into --drag, which

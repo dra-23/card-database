@@ -25,6 +25,7 @@
 The address is the single source of truth (`src/router.js`): `#/players/<player>/<card>`, `#/collection/<card>`, `#/graded/<card>`, `#/profile`. Refresh, Back, folding the phone and shared links all keep your place.
 
 - **Move with** `go({ tab, player, card })` (or `switchPage(tab)`, `openDetail(playerId)`, `handleCardTap(cardId, ctx)`), **close with** `closeLayer()`. Never touch `history` or show/hide a page directly.
+- **Back goes up a level**, not through what was visited: card → list, player → all players, another page → Players, Players → out of the app. What's tapped on Profile is a link (`go(to, { link: true })`, the default there), so Back returns to Profile. Each history entry lists what is under it in `history.state.up`.
 - `applyRoute()` in `main.js` reacts to a change: `paintRoute()` (`src/layout.js`) sets `data-tab`, `data-player`, `data-card` on `<body>`, then `showPlayer()` / `showCard()` fill in the content.
 - **Layout is CSS only** (`style.css` → LAYOUT, CARD PANE, PAGE HEADERS). Don't add JS that picks a layout or moves elements between containers. `isWide()` in `utils.js` is for gestures only.
 
